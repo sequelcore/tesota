@@ -79,7 +79,7 @@ it("measures the strength of the contracts the change made once they prove, and 
   const receipt = await settle(root);
   expect(facts(receipt)).toContain("  contract      f in src/rule.ts: all 1 decided changes to its code fail the proof");
   expect(renderReceipt(receipt)).not.toContain("g in src/other.ts");
-  expect(receipt.requestReview.contractComparison).toMatchObject({ status: "disabled", reason: "contract comparison disabled by the operator",
+  expect(receipt.requestReview.contractComparison).toMatchObject({ status: "disabled", reason: "tesota verify calls no model",
     contracts: [{ name: "f", path: "src/rule.ts" }] });
 });
 

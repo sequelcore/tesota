@@ -189,7 +189,7 @@ export function combineComparisons(comparisons: readonly ContractComparison[]): 
 }
 
 /** What the receipt records for a comparison with the request: Tesota calls no model, so none runs. */
-const disabledComparison = { status: "disabled", reason: "contract comparison disabled by the operator" } as const satisfies ClaimCheckRun;
+const disabledComparison = { status: "disabled", reason: "tesota verify calls no model" } as const satisfies ClaimCheckRun;
 
 /**
  * Mutation for each contract a proved file's content added or changed

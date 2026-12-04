@@ -13,7 +13,7 @@ Code evidence
 ○ Proved   none recorded
 ○ Models   none recorded
 
-! Not verified · this request's changes
+! Not verified · the change
   the project has no Git repository, so Tesota cannot tell which files changed
 
 Specification evidence
@@ -23,7 +23,7 @@ Contract comparison: not_run; no eligible changed contract
 Open cases: not_run; request review was not run
 
 Details
-  not verified  this request's changes: the project has no Git repository, so Tesota cannot tell which files changed
+  not verified  the change: the project has no Git repository, so Tesota cannot tell which files changed
   not listed    the cases the request leaves open: request review was not run
 From the first commit · Tesota 0.1.0
 
@@ -43,8 +43,8 @@ Code evidence
 ○ Proved   none recorded
 ○ Models   none recorded
 
-! Not verified · this request's changes
-  the operator stopped the run while Tesota verified it
+! Not verified · the change
+  verification was stopped before it finished
 
 Specification evidence
 
@@ -53,7 +53,7 @@ Contract comparison: not_run; no eligible changed contract
 Open cases: not_run; request review was not run
 
 Details
-  not verified  this request's changes: the operator stopped the run while Tesota verified it
+  not verified  the change: verification was stopped before it finished
 From the first commit · Tesota 0.1.0
 
 Acceptance remains with the reviewer."
@@ -90,7 +90,7 @@ Open cases: listed; 1 listed
 Details
   contract      total in src/total.ts: all 1 decided changes to its code fail the proof
   passed        bun test
-  not checked   tests/total.test.ts: Base fails too; no per-test failure report.; added in this request
+  not checked   tests/total.test.ts: Base fails too; no per-test failure report.; added by the change
   not proved    src/total.ts: no proof covers it; the project's commands pass with it
   model opinion Contract comparison completed
                 restatement model: test/reader; comparison model: test/reviewer

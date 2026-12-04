@@ -153,14 +153,14 @@ export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
     `Commit ${short(subject.commit)}${receipt.base === null ? "" : `, changes from ${short(receipt.base)}`}; Tesota ${receipt.engine}; ` +
       `${receipt.startedAt} to ${receipt.settledAt}.`,
     "",
-    "The receipt records observed differences. Its attribution limits and measurements are stated below; comparisons keep the request's admission base.",
+    "The receipt records observed differences. Its attribution limits and measurements are stated below; comparisons use the base commit.",
     "",
     ...subject.stale.length === 0 ? [] : [`**Not this commit's content:** what these checked has changed since they ran: ` +
       `${subject.stale.map((name) => `\`${name}\``).join(", ")}. Their results below describe the earlier content.`, ""],
     ...subject.changedAfter === "unreadable"
       ? ["**Not compared:** Git could not tell which files this commit changed after the receipt.", ""]
       : subject.changedAfter.length === 0 ? [] : [`**Changed after the receipt:** this commit's content of these files ` +
-        `differs from what the run left, so nothing below covers it: ${subject.changedAfter.map((path) => `\`${path}\``).join(", ")}.`, ""],
+        `differs from what Tesota verified, so nothing below covers it: ${subject.changedAfter.map((path) => `\`${path}\``).join(", ")}.`, ""],
     `${fence}text`,
     text,
     fence,

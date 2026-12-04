@@ -240,7 +240,7 @@ type Inventory = Pick<UnitEvidence, "changed" | "lines" | "reason">;
 async function leftChanged(root: string, base: string, signal: AbortSignal): Promise<Inventory> {
   const paths = (await pathsFromBase(root, base, signal))?.all;
   const changed = paths === undefined ? "unreadable" : await recordedChanges(root, paths, signal);
-  if (changed === "unreadable") return { changed, lines: "unreadable", reason: "Git could not read what changed when the run stopped" };
+  if (changed === "unreadable") return { changed, lines: "unreadable", reason: "Git could not read what changed when verification stopped" };
   return { changed, lines: await changeLines(root, base, changed.map(({ path }) => path), signal) };
 }
 
@@ -382,7 +382,7 @@ export async function settleDiff({ cwd, base, checks: projects, signal = new Abo
   } catch (error) {
     if (!signal.aborted) throw error;
     return await stoppedReceipt(cwd, base, startedAt, requestContext, checksAtStart,
-      `the operator stopped the run while Tesota verified it; ${cutShort(operations.unfinished())}`);
+      `verification was stopped before it finished; ${cutShort(operations.unfinished())}`);
   }
 }
 
@@ -414,7 +414,7 @@ async function settledUnit(unit: ChangedUnit, run: Pick<Receipt, "base" | "start
     () => unitEvidence(unit, proofs, rung, { sources, strength }, models, signal), () => "done");
   stopIf(signal);
   const requestReview: Receipt["requestReview"] = { kind: "model_opinion",
-    openCases: { status: "disabled", reason: "the operator disabled open cases" }, context: [],
+    openCases: { status: "disabled", reason: "tesota verify calls no model" }, context: [],
     contractComparison: combineComparisons([strength.contractComparison]) };
   return { version: 3, ...run, ...evidence, settledAt: new Date().toISOString(), requestReview,
     codeEvidence: { ...evidence.codeEvidence, checksAtStart } };

@@ -68,7 +68,7 @@ it("leaves a receipt verifying nothing, with what the checkout holds, when stopp
   const receipt = await settle(root, head(root), stopped());
   expect(receipt).toMatchObject({ version: 3, repository: true, base: head(root),
     engine: expect.stringMatching(new RegExp(String.raw`^${version.replaceAll(".", "\\.")}\+(?:[0-9a-f]{7,40}(?:\.dirty)?|unknown)$`, "u")),
-    stopped: "the operator stopped the run while Tesota verified it; no later check ran",
+    stopped: "verification was stopped before it finished; no later check ran",
     changed: [{ path: "src/rule.ts", blob: blobOf(root, "src/rule.ts") }],
     codeEvidence: { proofs: [], tests: [], exercises: [], unverified: [], uncovered: [] }, specificationEvidence: { contracts: [], weakened: [] } });
   expect(receipt.requestReview.contractComparison.runs[0]).toBeUndefined();
@@ -139,7 +139,7 @@ it("runs only the commands of the projects that own the changed files, there and
   write(root, { "a/test/y.test.mjs": passing });
   expect(facts(await settle(root))).toBe(["  passed        cd a && bun run test",
     "  passes on base a/test/y.test.mjs: it passes without the change too; " +
-    "by the whole check, `cd a && bun run test`; added in this request",
+    "by the whole check, `cd a && bun run test`; added by the change",
     "  changed lines tests +2 -0"].join("\n"));
 }, 60_000);
 
