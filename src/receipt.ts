@@ -124,6 +124,12 @@ interface ReceiptFields {
   readonly startState?: StartState;
   readonly endState?: StartState;
   /**
+   * `diff`: the change is everything that differs from `base`, by the
+   * caller's statement (`tesota verify`), so no history attribution applies
+   * and `startState` and `endState` are absent.
+   */
+  readonly attribution?: "diff";
+  /**
    * In a folder of Git repositories that is in none, what each unit
    * holds, in name order: each repository the request changed, measured from
    * its own base, with its paths and commands relative to it; and, once a
@@ -216,7 +222,7 @@ export type ModelResult = ModelCheck & { readonly verdict: GateVerdict };
 /** Mechanical facts used while measuring/summarizing a unit; stored ReceiptUnit groups code and specification evidence. */
 export type UnitEvidence = Pick<ReceiptFields, "repository" | "snapshot" | "tooLarge" | "reason" | "base" | "proofs" | "contracts" |
   "tests" | "exercises" | "models" | "unheaded" | "weakened" | "unverified" | "commentsOnly" | "uncovered" | "changed" |
-  "lines" | "inherited" | "unmeasured" | "startState" | "endState">;
+  "lines" | "inherited" | "unmeasured" | "startState" | "endState" | "attribution">;
 
 /** Whether anything verified a unit: it is a Git repository, or Tesota snapshotted it. */
 export function verified(unit: Pick<UnitEvidence, "repository" | "snapshot">): boolean {
@@ -382,7 +388,7 @@ function line(path: string, verdict: GateVerdict, evidence: Evidence, assumed: n
   if (verdict === "proved") return `  proved        ${path}${assumed === 0 ? "" : `, ${trusting(assumed)} the change added`}`;
   if (verdict === "operator") return `  NOT proved    ${path}: the proof ${why(evidence)}`;
   const what = evidence.outcome === "vacuous" ? "Dafny verified nothing" : "an obligation fails";
-  return `  NOT proved    ${path}: ${what}${verdict === "send_back" ? "; generation ended before repair" : again(evidenceEnd("proof", evidence))}`;
+  return `  NOT proved    ${path}: ${what}${verdict === "send_back" ? "; not repaired before the receipt" : again(evidenceEnd("proof", evidence))}`;
 }
 
 /** How a check that went back and came back unchanged ended: failing again only when it ran and failed (`checkEnd`), otherwise still a gap. */
@@ -398,7 +404,7 @@ function testLine({ command, declaration, verdict, evidence, failingTests, origi
   // Why Tesota couldn't tell whether the change causes the failure, when it couldn't.
   const unknown = origin?.cause === "unknown" ? `; ${origin.reason}` : "";
   if (verdict === "send_back") {
-    return `  NOT passed    ${command}: it fails; generation ended before repair${failingTests === undefined ? "" : `: ${failingTests.join("; ")}`}${unknown}`;
+    return `  NOT passed    ${command}: it fails; not repaired before the receipt${failingTests === undefined ? "" : `: ${failingTests.join("; ")}`}${unknown}`;
   }
   if (failingTests === undefined || failingTests.length === 0) {
     return `  NOT passed    ${command}: it still fails after its failure went back${unknown}`;
@@ -828,7 +834,7 @@ function modelLines(model: ModelResult): string[] {
       ...abstraction, `                content sha256 ${model.evidence.contentHash}`, ...stale];
   }
   if (verdict === "operator") return [`  not checked   ${path}: ${modelWhy(model)}`, ...stale];
-  const unrepaired = "; generation ended before repair";
+  const unrepaired = "; not repaired before the receipt";
   if (counterexample !== undefined) {
     return [`  model fails   ${path}: ${counterexample.violation}${verdict === "send_back" ? unrepaired : ", repeating a counterexample already sent back"}`,
       ...counterexampleSteps(counterexample).map((step) => `                ${step}`), ...abstraction, ...stale];
@@ -1061,7 +1067,7 @@ function unitFindings(receipt: UnitEvidence, folder = ""): Finding[] {
 }
 
 function resolved(receipt: UnitEvidence): boolean {
-  return attributionResolved(receipt.base, receipt.startState, receipt.endState, receipt.repository && receipt.snapshot !== true);
+  return receipt.attribution === "diff" || attributionResolved(receipt.base, receipt.startState, receipt.endState, receipt.repository && receipt.snapshot !== true);
 }
 
 /** Attribution limits affect what is known, never the inherited paths' status or the checks' evidence. */

@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import type { ChangedFile, DiffLine, RemovedLine } from "./diff-lines.js";
 import { grammarCommentLines, hasGrammar } from "./grammar-source.js";
 import { testEdits, type WeakenedTest } from "./test-edits.js";
+import { checksFile } from "./project-checks.js";
 import { packageCheckScripts } from "./projects.js";
 import { contracts, unselectedContracts } from "./proof-guarantees.js";
 import { callLines, commentOnlyLines, isScriptPath, typescript } from "./typescript-source.js";
@@ -421,8 +422,17 @@ function testChange(file: FileChange): Weakening[] {
     ...edits === undefined || edits.tests.length === 0 ? {} : { tests: edits.tests } }];
 }
 
-/** Manifest edits that alter the commands discovery selected at the request's base, including replacing them with `check`. */
+/**
+ * Manifest edits that alter the commands discovery selected at the request's
+ * base, including replacing them with `check`; and an edit of the checks a
+ * project declared at the base (`checksFile`), whose commands are then no
+ * longer those the base declared.
+ */
 function checkScriptChanges(file: FileChange): Weakening[] {
+  if (file.path === checksFile) {
+    return checkScriptWeakens(file.status !== "added", file.status !== "deleted", false)
+      ? [{ path: file.path, kind: "changed_check_script", script: checksFile }] : [];
+  }
   if (posix.basename(file.path) !== "package.json") return [];
   const before = packageCheckScripts(file.baseContent);
   const after = packageCheckScripts(file.content);

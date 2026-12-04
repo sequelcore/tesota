@@ -27,6 +27,7 @@ migrated or reconstructed by current readers.
 | `lines` | Added/removed implementation, test and other lines, binary/generated paths; or `unreadable` |
 | `inherited`, `unmeasured` | Unchanged dirty admission paths, and paths whose content could not be measured |
 | `startState`, `endState` | Observed history/attribution state, including unknown reasons |
+| `attribution` | `diff` when the caller states that the change is everything that differs from `base` (`tesota verify`); no history attribution applies, and `startState` and `endState` are absent |
 | `commentsOnly` | True when only comments/blank lines changed |
 | `units` | Workspace units, each with folder, base, metadata and code/specification groups |
 | `children` | Child sessions/outcomes, evidence about their own branches only |
@@ -133,7 +134,9 @@ There are no model judgments or restatements here.
 
 `specificationEvidence.weakened` contains detected weakening edits or
 `unreadable`/`too_large`. Existing kinds, annotations, test edits and heuristic
-limits retain their meanings. A flag does not establish an illegitimate edit.
+limits retain their meanings. `changed_check_script` with `script`
+`.tesota/checks.json` flags an edited or deleted declaration of the checks
+the base declared. A flag does not establish an illegitimate edit.
 Vacuity is observed in the proof record, without a second independently
 classified proof result.
 

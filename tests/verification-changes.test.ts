@@ -659,3 +659,12 @@ it("does not take a docstring for a comment", async () => {
     added: [{ number: 2, text: "    \"\"\"The total, in cents.\"\"\"" }], content, baseContent: "def total():\n    return 1\n" });
   expect(change.added.map((line) => commentLines(change).added(line))).toEqual([false]);
 });
+
+it("flags an edited or deleted declaration of the checks a project declared at its base, not a new one", async () => {
+  const declared = (status: FileChange["status"]): FileChange => ({ ...edit(".tesota/checks.json", ["{}"]), status });
+  for (const status of ["modified", "deleted"] as const) {
+    expect(await weakenedEvidence([declared(status)])).toEqual([
+      { path: ".tesota/checks.json", kind: "changed_check_script", script: ".tesota/checks.json" }]);
+  }
+  expect(await weakenedEvidence([declared("added"), edit("web/.tesota/checks.json", ["{}"])])).toEqual([]);
+});

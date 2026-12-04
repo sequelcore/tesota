@@ -54,6 +54,32 @@ about the commit `HEAD` names, with the receipt as its predicate.
 [Receipt v3](../receipt-v3.md) specifies every field. Older formats are
 refused explicitly; their original JSON and specifications remain intact.
 
+## Without an agent
+
+```sh
+tesota verify --base origin/main
+tesota verify --base "$(git merge-base origin/main HEAD)" --json
+```
+
+`tesota verify` verifies the checkout as it stands, committed or not,
+against the commit `--base` names, and writes its receipt as Markdown, or
+with `--json` as the Statement above. Every check runs in one pass and
+nothing goes back to an agent. It calls no model, so contract comparison
+and open cases are off. Checks declared in `.tesota/checks.json` run only
+as the base commits them: a change that edits the declaration is flagged
+and its checks don't run. The receipt records `attribution: "diff"`: the
+change is everything that differs from the base.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Verified, or nothing to verify in the changed lines |
+| 1 | A check failed |
+| 2 | Usage error |
+| 3 | Could not verify: a gap, a flag that needs a reviewer, a missing base commit, or no change |
+
+With `--json`, stdout holds the Statement or nothing: a receipt that is
+neither completed nor failed goes to stderr as Markdown, with exit 3.
+
 ## Who is accountable
 
 Both forms name who is accountable: Git's `user.email`, or

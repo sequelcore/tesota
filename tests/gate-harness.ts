@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { contentHash, type Evidence } from "../src/evidence.js";
-import type { GateProgress, GateStatus, RecordedRequest } from "../src/gate.js";
+import type { GateOptions, GateProgress, GateStatus, RecordedRequest } from "../src/gate.js";
 import { host, provideHost } from "../src/host.js";
 import type { ModelCheck } from "../src/model-check.js";
 import { receiptMarkdown } from "../src/pull-request-receipt.js";
@@ -109,7 +109,8 @@ export function priceTest(input: number, expected: number, name = "total"): stri
 export interface Settled { entries?: { type?: string; customType: string; content: string; details?: unknown; data?: unknown }[]; continue?: boolean }
 
 /** The gate's handlers on a fake Pi, run as Pi runs them in `root`; the open-case list is off unless `session` sets its flag. */
-export function gate(root: string, active: string[] = ["read", "edit", "prove"], session: object = {}, recorded?: () => RecordedRequest): {
+export function gate(root: string, active: string[] = ["read", "edit", "prove"], session: object = {}, recorded?: () => RecordedRequest,
+  options?: GateOptions): {
   input: (source?: string, streamingBehavior?: string, text?: string) => Promise<void>; agentStart: () => void;
   tool: (name: string, readOnly?: boolean) => Promise<void>;
   settle: (outcome?: string, reason?: string) => Promise<Settled | undefined>; progress: GateProgress; steps: GateStatus[];
@@ -118,7 +119,7 @@ export function gate(root: string, active: string[] = ["read", "edit", "prove"],
   const progress = registerGate({ on: (name: string, handler: (event: unknown, ctx: unknown) => unknown) => { handlers.set(name, handler); },
     registerFlag: () => undefined,
     getFlag: (name: string) => ({ "open-cases-model": "off", ...(session as { flags?: Record<string, string | undefined> }).flags })[name],
-    getActiveTools: () => active } as never, recorded);
+    getActiveTools: () => active } as never, recorded, options);
   const steps: GateStatus[] = [];
   progress.subscribe(() => { steps.push(progress.status); });
   const ctx = { cwd: root, signal: undefined, ...session };

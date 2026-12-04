@@ -148,7 +148,9 @@ async function commandRuns(root: string, projects: readonly ProjectChecks[], cha
       // After a stop nothing is launched, so no start is published and the planned command closes as not started.
       const id = planned[next++];
       const execute = async (): Promise<BaseRun> => {
-        const problem = admittedInvocationProblem(root, project, check);
+        // A project unavailable without an approval says why, as `runCheck` would.
+        const problem = project.approval === undefined && project.unavailable !== undefined ? project.unavailable
+          : admittedInvocationProblem(root, project, check);
         if (problem !== undefined) return { outcome: "not_started", output: problem, results: undefined };
         if (probe !== undefined) return probeRun(probe, root, signal, env, check.timeoutMs);
         return runCheck(root, project, check, signal, env);

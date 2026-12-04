@@ -12,6 +12,7 @@ inside the shell; use command-line options from your terminal.
 | `tesota -p -c "<text>"` (also `--continue`) | Continues this folder's most recently changed session: the answer to its question, or a follow-up ([Continuing a session](../guides/print-mode.md#continuing-a-session)) |
 | `tesota -p --resume <session> "<text>"` | The same for the session with that id; also `-r` |
 | `tesota receipt [--json] [--owner <login or email>]` | Writes the last receipt for a pull request, or as an in-toto Statement ([Receipts](../guides/receipts.md)) |
+| `tesota verify --base <rev> [--json] [--owner <login or email>]` | Verifies the checkout without an agent ([Receipts](../guides/receipts.md#without-an-agent)) |
 | `tesota accounts [list]` | Lists your accounts, each with the account it is signed in to ([Several accounts](../guides/models.md#several-accounts-of-one-provider)) |
 | `tesota accounts add claude-code\|openai-codex <name>` | Adds an account in one step: its sign-in, then its record |
 | `tesota accounts login <provider>@<name>` | Signs an account in again |
