@@ -124,6 +124,12 @@ interface ReceiptFields {
   readonly startState?: StartState;
   readonly endState?: StartState;
   /**
+   * `diff`: the change is everything that differs from `base`, by the
+   * caller's statement (`tesota verify`), so no history attribution applies
+   * and `startState` and `endState` are absent.
+   */
+  readonly attribution?: "diff";
+  /**
    * In a folder of Git repositories that is in none, what each unit
    * holds, in name order: each repository the request changed, measured from
    * its own base, with its paths and commands relative to it; and, once a
@@ -216,7 +222,7 @@ export type ModelResult = ModelCheck & { readonly verdict: GateVerdict };
 /** Mechanical facts used while measuring/summarizing a unit; stored ReceiptUnit groups code and specification evidence. */
 export type UnitEvidence = Pick<ReceiptFields, "repository" | "snapshot" | "tooLarge" | "reason" | "base" | "proofs" | "contracts" |
   "tests" | "exercises" | "models" | "unheaded" | "weakened" | "unverified" | "commentsOnly" | "uncovered" | "changed" |
-  "lines" | "inherited" | "unmeasured" | "startState" | "endState">;
+  "lines" | "inherited" | "unmeasured" | "startState" | "endState" | "attribution">;
 
 /** Whether anything verified a unit: it is a Git repository, or Tesota snapshotted it. */
 export function verified(unit: Pick<UnitEvidence, "repository" | "snapshot">): boolean {
@@ -1061,7 +1067,7 @@ function unitFindings(receipt: UnitEvidence, folder = ""): Finding[] {
 }
 
 function resolved(receipt: UnitEvidence): boolean {
-  return attributionResolved(receipt.base, receipt.startState, receipt.endState, receipt.repository && receipt.snapshot !== true);
+  return receipt.attribution === "diff" || attributionResolved(receipt.base, receipt.startState, receipt.endState, receipt.repository && receipt.snapshot !== true);
 }
 
 /** Attribution limits affect what is known, never the inherited paths' status or the checks' evidence. */

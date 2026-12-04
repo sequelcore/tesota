@@ -479,7 +479,7 @@ export class GateProgress {
  * A run that ends before it completes, after a tool that may change files,
  * settles with a receipt that says nothing was verified and why.
  */
-export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest | undefined): GateProgress {
+export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest | undefined, options: GateOptions = {}): GateProgress {
   pi.registerFlag("require-model", { type: "string", description: "Retain an existing design model and its declared fault inputs" });
   const progress = new GateProgress();
   pi.registerFlag(claimcheckModelFlag, { type: "string",
@@ -517,6 +517,8 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
       return undefined;
     }
     current = newRequestState();
+    // A stated diff may hold changes made before any tool ran.
+    current.mayHaveChanged = options.attribution === "diff";
     // A request that continues one that ended on its question is measured from that one's start: what it changed is its own.
     const restored = restoredStart(recorded?.()?.continues?.start);
     if (restored !== undefined) {
@@ -700,7 +702,7 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
       const judged = proofs.get(unit.folder) ?? [];
       const sources = yield* step(() => provedSources(unit.root, unit.base, judged));
       if (sources.length > 0) progress.publish({ step: "measuring", startedAt: performance.now(), tally: tallied });
-      const strength = attributionResolved(unit.base, unit.startState, unit.endState, unit.snapshot === undefined)
+      const strength = attributable(unit)
         ? yield* step((signal) => checks().contractStrength(ctx, current.requests, sources, signal, restateWith(pi, ctx),
           progress.operations.forUnit(unit.folder), judging(unit.folder))) : { contracts: [], contractComparison: { scope: "eligible_changed_contracts" as const, status: "not_run" as const, reason: "request attribution is unresolved", contracts: [], runs: [] } };
       measured.set(unit.folder, { sources, strength });
@@ -781,9 +783,15 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
     progress.publish({ step: "sent_back", tally: tallied });
     return sendBack(weak.map(weakContractReport).join("\n\n"), { round: "contracts", contracts: weak });
   };
+  /** Whether the unit's changes count as the request's own: stated by the caller, or shown by its history. */
+  const attributable = (unit: ChangedUnit): boolean => options.attribution === "diff"
+    || attributionResolved(unit.base, unit.startState, unit.endState, unit.snapshot === undefined);
+  /** Nothing goes back once the run ended on its question, or when no agent is there to answer. */
+  const finalizes = (unresolvedQuestion: string | undefined): boolean => unresolvedQuestion !== undefined || options.sendBack === false;
   /** Verification once the run completed: each step is where the operator's stop takes effect. */
   const settle = (ctx: ExtensionContext, question: Pick<Receipt, "unresolvedQuestion">): Effect.Effect<SettleResult | undefined> => effect().gen(function* () {
     const { unresolvedQuestion } = question;
+    const finalizing = finalizes(unresolvedQuestion);
     const { units, bases, refs, tooLarge, refused, checks: admitted } = yield* step(() => current.start ??= begin(ctx.cwd));
     current.admittedChecks = shareableChecks(admitted);
     current.startedAt ??= new Date().toISOString();
@@ -792,7 +800,7 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
     const run = { base: workspace ? null : bases.get("") ?? null, startedAt: current.startedAt, engine, ...sessionModel(ctx),
       ...question,
       ...ledgerDetails() };
-    const selectionSent = selectionBack(unresolvedQuestion !== undefined);
+    const selectionSent = selectionBack(finalizing);
     if (selectionSent !== undefined) return selectionSent;
     // Each repository and each folder Tesota snapshotted, measured from its base.
     const measurable = units.filter(({ folder }) => bases.has(folder));
@@ -813,16 +821,16 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
     }
     const proofs = yield* prove(changed);
     const allProofs = [...proofs.values()].flat();
-    const proofsSent = proofsBack(proofs, unresolvedQuestion !== undefined);
+    const proofsSent = proofsBack(proofs, finalizing);
     if (proofsSent !== undefined) return proofsSent;
     progress.publish({ step: "testing", startedAt: performance.now(), tally: tally(allProofs) });
     const rungs = new Map<string, Pick<UnitEvidence, "tests" | "exercises">>();
     for (const unit of changed) {
-      const attributable = attributionResolved(unit.base, unit.startState, unit.endState, unit.snapshot === undefined);
+      const owned = attributable(unit);
       const admitted = (yield* effect().promise(async () => (await current.start)?.checks?.get(unit.folder))) ?? [];
       rungs.set(unit.folder, yield* step((signal) =>
         testRung(unit.root, unit.base, unit.changed, current.commandsSentBack.get(unit.folder) ?? new Map(), signal,
-          progress.operations.forUnit(unit.folder), ctx.env, attributable, comparedWith(unit, attributable),
+          progress.operations.forUnit(unit.folder), ctx.env, owned, comparedWith(unit, owned),
           admitted, () => {
             const deadline = current.sourceDeadlines.get(unit.folder) ?? performance.now() + 120_000;
             current.sourceDeadlines.set(unit.folder, deadline);
@@ -832,21 +840,21 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
     const allTests = [...rungs.values()].flatMap(({ tests }) => tests);
     const failing = [...rungs].flatMap(([folder, { tests }]) =>
       tests.filter(({ verdict }) => verdict === "send_back").map((test) => ({ folder, run: test })));
-    const testsSent = testsBack(failing, tally(allProofs, allTests), unresolvedQuestion !== undefined);
+    const testsSent = testsBack(failing, tally(allProofs, allTests), finalizing);
     if (testsSent !== undefined) return testsSent;
     const measured = yield* measure(ctx, changed, proofs, tally(allProofs, allTests));
     const contracts = [...measured].flatMap(([folder, { strength }]) =>
       strength.contracts.map((contract) => ({ ...contract, path: inUnit(folder, contract.path) })));
-    const contractsSent = contractsBack(contracts, tally(allProofs, allTests, contracts), unresolvedQuestion !== undefined);
+    const contractsSent = contractsBack(contracts, tally(allProofs, allTests, contracts), finalizing);
     if (contractsSent !== undefined) return contractsSent;
     const modelRungs = yield* checkModels(changed, tally(allProofs, allTests, contracts), ctx.env, ctx.sessionFile);
     yield* step(() => retainSelection(ctx, modelRungs));
-    const modelsSent = modelsBack(modelRungs, tally(allProofs, allTests, contracts), unresolvedQuestion !== undefined);
+    const modelsSent = modelsBack(modelRungs, tally(allProofs, allTests, contracts), finalizing);
     if (modelsSent !== undefined) return modelsSent;
     const open = yield* listOpen(ctx);
     const evidence = yield* step((signal) => progress.operations.run(
       { method: "receipt", unit: "", target: "receipt" }, () => Promise.all(changed.map((unit) =>
-        unitEvidence(unit, proofs.get(unit.folder) ?? [], rungs.get(unit.folder), measured.get(unit.folder), modelRungs.get(unit.folder), signal))),
+        unitEvidence(unit, options.attribution, proofs.get(unit.folder) ?? [], rungs.get(unit.folder), measured.get(unit.folder), modelRungs.get(unit.folder), signal))),
       () => "done"));
     const requestReview: Receipt["requestReview"] = { kind: "model_opinion", openCases: open, context: current.requestJudgments,
       contractComparison: checks().combineComparisons([...measured.values()].map(({ strength }) => strength.contractComparison)) };
@@ -868,6 +876,22 @@ export function registerGate(pi: ExtensionAPI, recorded?: () => RecordedRequest 
     return { entries: [receiptGraphEntry(ctx.mode, finalReceipt, graphs)] };
   });
   return progress;
+}
+
+/** How the gate settles a run. */
+export interface GateOptions {
+  /**
+   * Whether failures go back to the agent for repair; `false` settles once,
+   * running every rung, with each failure in the receipt, for a caller with
+   * no agent to answer them.
+   */
+  readonly sendBack?: boolean;
+  /**
+   * `diff`: the change is everything that differs from the recorded base,
+   * as the caller states it; no start is captured, and the receipt records
+   * the statement in place of history attribution.
+   */
+  readonly attribution?: "diff";
 }
 
 /**
@@ -1252,8 +1276,13 @@ async function leftIn(unit: ChangedUnit, proofs: UnitEvidence["proofs"]): Promis
   return [...new Set([...unit.changed, ...regenerated])].sort();
 }
 
+/** The attribution the caller stated, as the receipt records it; nothing when history decides it. */
+function statedAttribution(attribution: GateOptions["attribution"]): Pick<UnitEvidence, "attribution"> {
+  return attribution === undefined ? {} : { attribution };
+}
+
 /** One repository's evidence for the receipt, in its own terms. */
-async function unitEvidence(unit: ChangedUnit, proofs: UnitEvidence["proofs"], rung: Pick<UnitEvidence, "tests" | "exercises"> | undefined,
+async function unitEvidence(unit: ChangedUnit, attribution: GateOptions["attribution"], proofs: UnitEvidence["proofs"], rung: Pick<UnitEvidence, "tests" | "exercises"> | undefined,
   measured: Measured | undefined, models: ModelRung | undefined, signal: AbortSignal): Promise<Omit<ReceiptUnit, "folder">> {
   const settledProofs = await Promise.all(proofs.map((proof) => settledCheck(unit.root, proof)));
   const tests = await Promise.all((rung?.tests ?? []).map((test) => settledCheck(unit.root, test)));
@@ -1276,6 +1305,7 @@ async function unitEvidence(unit: ChangedUnit, proofs: UnitEvidence["proofs"], r
     inherited: unit.inherited, unmeasured: unit.unmeasured,
     ...unit.startState === undefined ? {} : { startState: unit.startState },
     ...unit.endState === undefined ? {} : { endState: unit.endState },
+    ...statedAttribution(attribution),
     ...unproved.commentsOnly === undefined ? {} : { commentsOnly: unproved.commentsOnly },
     codeEvidence: { proofs: settledProofs, tests, exercises, ...modelEvidence(settledModels), unverified: unproved.unverified, uncovered: await uncovered(sources, unit.changes, unit.weakened, signal) },
     changed: unit.unreadable ? "unreadable" : await recordedChanges(unit.root, left),

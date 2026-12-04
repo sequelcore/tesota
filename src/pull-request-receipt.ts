@@ -51,7 +51,8 @@ export interface Subject {
   /** The repository as an HTTPS URL, when its `origin` remote has one. */
   readonly repository?: string;
   readonly owner: string;
-  readonly sessionId: string;
+  /** The session whose run settled the receipt; none for `tesota verify`, which runs no session. */
+  readonly sessionId?: string;
   /**
    * The proofs and design models, by path, and the commands whose checked
    * content the commit does not hold: changed or uncommitted since they ran.
@@ -116,12 +117,12 @@ async function changedAfter(root: string, receipt: Receipt, commit: string): Pro
  * The facts `tesota receipt` adds to a receipt in the project at `root`, or
  * why it cannot; `owner` is who is accountable, Git's `user.email` unless given.
  */
-export async function subjectOf(root: string, receipt: Receipt, sessionId: string, owner?: string): Promise<Subject | string> {
+export async function subjectOf(root: string, receipt: Receipt, sessionId: string | undefined, owner?: string): Promise<Subject | string> {
   const commit = await headCommit(root);
-  if (commit === null) return "tesota receipt describes a commit, and this project has none.";
+  if (commit === null) return "A receipt for a pull request describes a commit, and this project has none.";
   owner ??= (await git(root, ["config", "user.email"]))?.trim();
   if (owner === undefined || owner === "") {
-    return "tesota receipt names who is accountable: set Git's user.email, or pass --owner <login or email>.";
+    return "A receipt for a pull request names who is accountable: set Git's user.email, or pass --owner <login or email>.";
   }
   const remote = await git(root, ["remote", "get-url", "origin"]);
   const repository = remote === undefined ? undefined : httpsRepository(remote);
@@ -131,7 +132,7 @@ export async function subjectOf(root: string, receipt: Receipt, sessionId: strin
     ...(receipt.codeEvidence.models ?? []).map(({ path, evidence }) => ({ name: path, evidence }))];
   const stale: string[] = [];
   for (const { name, evidence } of checked) if (!await current(root, evidence)) stale.push(name);
-  return { commit, ...repository === undefined ? {} : { repository }, owner, sessionId, stale,
+  return { commit, ...repository === undefined ? {} : { repository }, owner, ...sessionId === undefined ? {} : { sessionId }, stale,
     changedAfter: await changedAfter(root, receipt, commit) };
 }
 
@@ -160,7 +161,7 @@ export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: 
     predicate: {
       providers: [{ harness: { name: "tesota", version: receipt.engine },
         ...models.length === 0 ? {} : { languageModels: models.map((model) => ({ inferenceProvider: model })) } }],
-      traceId: subject.sessionId,
+      ...subject.sessionId === undefined ? {} : { traceId: subject.sessionId },
       custom: { ...receipt.base === null ? {} : { baseCommit: commitDescriptor(receipt.base, subject.repository) },
         receipt, stale: subject.stale, changedAfter: subject.changedAfter },
       result,
@@ -188,7 +189,7 @@ export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
     "## Tesota receipt",
     "",
     `Commit ${short(subject.commit)}${receipt.base === null ? "" : `, changes from ${short(receipt.base)}`}; Tesota ${receipt.engine}${model}; ` +
-      `session \`${subject.sessionId}\`, ${receipt.startedAt} to ${receipt.settledAt}.`,
+      `${subject.sessionId === undefined ? "" : `session \`${subject.sessionId}\`, `}${receipt.startedAt} to ${receipt.settledAt}.`,
     "",
     "The receipt records observed differences. Its attribution limits and measurements are stated below; comparisons keep the request's admission base.",
     "",

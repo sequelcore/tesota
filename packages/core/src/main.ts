@@ -6,7 +6,8 @@ import manifest from "../package.json" with { type: "json" };
  * else, so startup stays within its budget as the engine grows; each other
  * command loads only what it needs. With no argument it opens the shell in
  * the current folder; `-p` runs one request without it, and
- * `receipt` writes the last receipt for a pull request, and
+ * `receipt` writes the last receipt for a pull request, `verify` verifies
+ * the checkout against a base commit without an agent, and
  * `accounts` adds, lists and removes the operator's accounts. The
  * `--measure-*` commands are what the budget check runs, `__lsc` is
  * LemmaScript for the verifier in a binary (`lsc.ts`), and `__tla-ts` is
@@ -24,6 +25,7 @@ const usage: readonly (readonly [string, string] | string)[] = [
   ["  -r, --resume <session>", "Continue the session with this id."],
   ["  --model <provider>/<id>", "Choose the model for this run."],
   ["tesota receipt [--json] [--owner <who>]", "Write the last run's receipt."],
+  ["tesota verify --base <rev> [--json] [--owner <who>]", "Verify the checkout against <rev> and write its receipt, without an agent."],
   ["tesota doctor [--json]", "Report local tools and sign-ins without changing anything."],
   ["tesota accounts", "List your accounts."],
   ["tesota accounts add <provider> <name>", "Sign in and add an account (claude-code or openai-codex)."],
@@ -85,6 +87,16 @@ else if (command === "accounts") exitWith(import("./accounts.ts").then(({ accoun
 else if (command === "receipt") {
   exitWith(Promise.all([import("../../../src/pull-request-receipt.ts"), import("./session-store.ts")])
     .then(([{ receiptCommand }, { sessionStore }]) => receiptCommand(rest, process.cwd(), sessionStore, output)));
+}
+else if (command === "verify") {
+  // An interrupt stops verification and the processes it started; the receipt then says it stopped.
+  const stop = new AbortController();
+  process.once("SIGINT", () => { stop.abort(); });
+  exitWith(Promise.all([import("../../../src/verify.ts"), import("../../../src/host.ts"), import("./shell/surface.ts")])
+    .then(([{ verifyCommand }, { provideHost }, { shellHost }]) => {
+      provideHost(shellHost());
+      return verifyCommand(rest, process.cwd(), output, stop.signal);
+    }));
 }
 else if (command === "--measure-loop" || command === "--measure-resume") {
   import("./measure.ts").then((measure) => command === "--measure-loop" ? measure.measureLoop() : measure.measureResume())
