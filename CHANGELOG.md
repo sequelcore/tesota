@@ -5,6 +5,42 @@ Each release of Tesota, newest first. The format follows
 the first stable release are prereleases. Numbers in parentheses are pull
 requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota).
 
+## [Unreleased]
+
+Tesota is now a verification tool for the coding agents you already use,
+not a coding agent. `tesota verify` is its one command; nothing migrates
+from 0.1.0-alpha.10.
+
+### Added
+
+- `tesota verify --base <rev>` verifies the checkout as it stands against a
+  commit and writes the receipt as Markdown, or as an in-toto Statement
+  with `--json`. Exit codes: 0 completed, 1 failed, 2 usage error, 3 could
+  not verify (#856, #857).
+
+### Changed
+
+- Declared checks in `.tesota/checks.json` run only as the base commits
+  them; a change that edits or deletes the declaration leaves a named gap
+  and runs nothing in its place (#856, #860).
+- Receipts name the base commit and the change, and say that Tesota calls
+  no model, instead of describing an agent's request and run (#861).
+- A receipt's `engine` names the release's version (#858).
+- The documentation describes `tesota verify` (#859).
+
+### Removed
+
+- The engine and the terminal interface: sessions, print mode, sign-ins
+  and models, permissions, hooks, MCP servers, subagents, skills,
+  `tesota receipt`, `tesota doctor` and the model graph viewer (#858).
+- Contract comparison and open cases, which needed a model; receipts
+  record them as off (#857).
+
+### Fixed
+
+- Quint models are checked on Windows (#852).
+- Quint receipts state that deadlock is not checked (#851).
+
 ## [0.1.0-alpha.10] - 2026-11-06
 
 ### Added
@@ -415,6 +451,7 @@ The first published prerelease.
   (#492).
 - One folder's snapshots are taken one at a time across processes (#477).
 
+[Unreleased]: https://github.com/sequelcore/tesota/compare/v0.1.0-alpha.10...dev
 [0.1.0-alpha.10]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.9
 [0.1.0-alpha.8]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.8
