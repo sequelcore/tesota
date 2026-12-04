@@ -93,6 +93,21 @@ it("runs declared checks as committed at the base, and not when the change edits
   expect(json.error).toContain("## Tesota receipt");
 });
 
+it("runs no discovered checks in place of a declaration the change deleted", async () => {
+  // The discovered script passes whatever the code does; only the declared check runs the tests.
+  const root = testedProject("node -e 0");
+  write(root, { ".tesota/checks.json": JSON.stringify({ checks: [{ command: "node --test", folder: "" }] }) });
+  commit(root, "declare the checks");
+  const base = head(root);
+  git(root, "rm", "-q", ".tesota/checks.json");
+  write(root, { "src/price.mjs": "export const total = (n) => n + 1;\n" });
+  commit(root, "drop the declared checks");
+  const deleted = await verify(root, "--base", base, "--owner", "operator");
+  expect(deleted.code).toBe(3);
+  expect(deleted.out).not.toMatch(/^ {2}passed +/mu);
+  expect(deleted.out).toContain(".tesota/checks.json differs from the base");
+});
+
 it.each([
   [[], "--base <rev> is required"],
   [["--base"], "--base"],
