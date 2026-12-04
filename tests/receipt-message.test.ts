@@ -3,7 +3,7 @@ import { receiptFindings, receiptStanding, renderReceipt, type Receipt } from ".
 import { emptyReceipt } from "./receipts.js";
 import { receiptMarkdown, receiptStatement } from "../src/pull-request-receipt.js";
 
-const subject = { commit: "abc", owner: "operator", stale: [], changedAfter: [] };
+const subject = { commit: "abc", owner: "octocat", stale: [], changedAfter: [] };
 
 it("exports the receipt as a Statement about the commit, with the base, what the commit no longer holds and no provider", () => {
   const statement = receiptStatement(emptyReceipt, { ...subject, repository: "https://example.com/acme/app", stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },
@@ -15,7 +15,7 @@ it("exports the receipt as a Statement about the commit, with the base, what the
     predicate: {
       custom: { baseCommit: { uri: `git+https://example.com/acme/app@${emptyReceipt.base}`, digest: { gitCommit: emptyReceipt.base } },
         receipt: emptyReceipt, stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },
-      result: "COMPLETED", owner: "operator", startTimestamp: emptyReceipt.startedAt, endTimestamp: emptyReceipt.settledAt },
+      result: "COMPLETED", owner: "octocat", startTimestamp: emptyReceipt.startedAt, endTimestamp: emptyReceipt.settledAt },
     createdAt: "2026-10-26T00:00:00.000Z", createdBy: "tesota" });
 });
 

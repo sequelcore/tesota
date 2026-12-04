@@ -13,8 +13,6 @@ import { type ProofInfo, sourceInfo } from "./verification/lemmascript-verifier.
 export interface Contract {
   readonly path: string;
   readonly name: string;
-  /** The annotations above the declaration, its first line, then the annotations in its body. */
-  readonly text: string;
   /** The contract's first line, its declaration line, and the line where its function ends (all 1-based). */
   readonly line: number;
   readonly endLine: number;
@@ -58,7 +56,6 @@ async function annotated(path: string, source: string, inspected?: ProofInfo, si
   const selected = new Map(info.functions.map((fn) => [fn.name, fn]));
   const ts = typescript();
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const lines = source.split(/\r?\n/u);
   const lineOf = (position: number): number => file.getLineAndCharacterOfPosition(position).line + 1;
   const comments = (position: number): TypeScript.CommentRange[] => ts.getLeadingCommentRanges(source, position) ?? [];
   const leading = (position: number): { line: number; text: string }[] =>
@@ -88,7 +85,6 @@ async function annotated(path: string, source: string, inspected?: ProofInfo, si
     const skipped = [...leading(statement.pos), ...leading(fn.pos)].some(({ text }) => text === "//@ skip");
     return [{ skipped, extracted: actual !== undefined,
       contract: { path, name: name.text, line: Math.min(start.line, endLine), endLine, bodyEnd: lineOf(statement.getEnd()),
-        text: [...above.map(({ text }) => text), (lines[endLine - 1] ?? "").trim(), ...inside.map(({ text }) => text)].join("\n"),
         annotations, readsAbove, nameAt: name.getStart(file), body,
         parameters: fn.parameters.every(({ name: parameter }) => ts.isIdentifier(parameter))
           ? fn.parameters.map(({ name: parameter }) => parameter.getText(file)) : undefined } }];

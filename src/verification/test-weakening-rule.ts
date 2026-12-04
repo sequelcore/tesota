@@ -29,7 +29,7 @@ export function removalCounts(blank: boolean, comment: boolean, widenedImport: b
 export type CheckChange = "same" | "stricter" | "weaker" | "ranked_weaker" | "other";
 
 /** What a change did to an assertion on the same subject (`assertionChange`). */
-export type AssertionChange = "kept" | "tightened" | "loosened" | "dropped_not" | "changed";
+type AssertionChange = "kept" | "tightened" | "loosened" | "dropped_not" | "changed";
 
 /**
  * How a test edit changed an assertion on the same subject, from whether
@@ -118,7 +118,7 @@ export function item(tokens: readonly Token[], lo: number, hi: number): boolean 
 /** `item`, in one pass over the tokens. */
 //@ requires 0 <= lo && lo <= hi && hi <= tokens.length
 //@ ensures \result <==> item(tokens, lo, hi)
-export function isItem(tokens: readonly Token[], lo: number, hi: number): boolean {
+function isItem(tokens: readonly Token[], lo: number, hi: number): boolean {
   if (lo === hi) return true;
   let open = 0;
   let k = lo;
@@ -136,13 +136,13 @@ export function isItem(tokens: readonly Token[], lo: number, hi: number): boolea
 
 /** Where the tokens a replacement adds before the `g`-th it keeps, or after the last, start. */
 //@ requires 0 <= g && g <= at.length
-export function gapStart(at: readonly number[], g: number): number {
+function gapStart(at: readonly number[], g: number): number {
   return g === 0 ? 0 : (at[g - 1] as number) + 1;
 }
 
 /** Where the tokens a replacement adds before the `g`-th it keeps, or after the last, end. */
 //@ requires 0 <= g && g <= at.length
-export function gapEnd(at: readonly number[], g: number, length: number): number {
+function gapEnd(at: readonly number[], g: number, length: number): number {
   return g === at.length ? length : at[g] as number;
 }
 

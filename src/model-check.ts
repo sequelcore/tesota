@@ -11,7 +11,7 @@ import { configOf, inProject, modelOwnFiles } from "./model-files.js";
 import { stateVariables } from "./model-state.js";
 import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "./operations.js";
 import { runProcess } from "./process.js";
-import { type Environment, runShell } from "./test-rung.js";
+import { runShell } from "./test-rung.js";
 import { projectFiles } from "./verification/lemmascript-verifier.js";
 import type { ProofOutcome } from "./verification/proof-outcome-rule.js";
 import { type FaultVerdict, type ModelRun, type Staleness, faultVerdict, modelOutcome, reportedTlcRun, staleness, tlcRun,
@@ -434,7 +434,7 @@ export async function modelContent(root: string, path: string, header: ModelHead
  * faults and its covered files as they were before the check.
  */
 export async function checkModel(root: string, path: string, changed: readonly string[], signal: AbortSignal,
-  ops: OperationSink = noOperations, env?: Environment): Promise<ModelCheck> {
+  ops: OperationSink = noOperations): Promise<ModelCheck> {
   const started = Date.now();
   const source = await readIfPresent(join(root, path)) ?? "";
   const header = modelHeader(source) ?? { covers: [], invariants: [], atomic: [], omits: [], faults: [] };
@@ -477,7 +477,7 @@ export async function checkModel(root: string, path: string, changed: readonly s
   const counterexample = ["violated", "deadlocked", "assumption_failed"].includes(main.run) ? tlcCounterexample(main.trace) : undefined;
   const result = evidence(main, faults);
   const link: ModelLink = header.replay === undefined || result.outcome !== "passed" ? "no_replay"
-    : (await ops.run(replaySpec ?? mainSpec, () => runShell(header.replay ?? "", root, signal, timeoutMs, env), ({ outcome }) => outcome, replayId))
+    : (await ops.run(replaySpec ?? mainSpec, () => runShell(header.replay ?? "", root, signal, timeoutMs), ({ outcome }) => outcome, replayId))
       .outcome === "passed" ? "linked" : "replay_failed";
   return { ...facts, staleness: stalenessOf(result.outcome), problems, evidence: result, run: main.run, states: distinctStates(main.output), faults, ...counterexample === undefined ? {} : { counterexample }, link };
 }

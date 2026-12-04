@@ -92,7 +92,7 @@ it("tells a counterexample as numbered steps in the model's names, each with wha
   expect(tlcCounterexample("Model checking completed. No error has been found.")).toBeUndefined();
 });
 
-it("plans the models a request touched, and finds the models it changed with no header", async () => {
+it("plans the models a change touched, and finds the models it changed with no header", async () => {
   const { root } = repository((base) => ({ "models/Counter.tla": spec("Counter", header(base)), "models/Counter.cfg": config(true),
     "models/CounterNoLock.cfg": config(false), "models/Other.tla": spec("Other", ""), "models/Other.cfg": config(true),
     "models/Helper.tla": "---- MODULE Helper ----\n====\n" }));
@@ -185,8 +185,8 @@ it("model-checks a model whose planted fault breaks its invariant, and says its 
   expect(check.evidence.files).toEqual(["models/Counter.tla", "models/Counter.cfg", "models/CounterNoLock.cfg", "src/counter.ts"]);
 }, 120_000);
 
-it("never calls a model stale when the request wrote it with its code and it passed against the code as left", async () => {
-  // The model's confirmed commit predates the covered code's change in this request.
+it("never calls a model stale when the change wrote it with its code and it passed against the code as left", async () => {
+  // The model's confirmed commit predates the covered code's change here.
   const { root } = repository((commit) => ({ "models/Counter.tla": spec("Counter", header(commit)), "models/Counter.cfg": config(true),
     "models/CounterNoLock.cfg": config(false) }));
   write(root, { "src/counter.ts": "export async function increment(): Promise<void> { await Promise.resolve(); }\n" });

@@ -11,7 +11,7 @@ import { owningProjects, type ProjectChecks } from "./projects.js";
 import { uncoveredLines } from "./proof-coverage.js";
 import { contractStrength } from "./proof-guarantees.js";
 import { type CheckedEvidence, type ModelResult, noEvidence, type Receipt, type ReceiptFacts, type SelectedChecks } from "./receipt.js";
-import { type Against, exerciseSourcePaths, exerciseTests, runCommands } from "./test-rung.js";
+import { exerciseSourcePaths, exerciseTests, runCommands } from "./test-rung.js";
 import { commentLines, type FileChange, isSourcePath, isTestPath, needsContent, weakenedEvidence, withGrammarComments } from "./verification-changes.js";
 import { tesotaVersion } from "./version.js";
 import { commandVerdict, gateVerdict } from "./verification/gate-rule.js";
@@ -130,17 +130,17 @@ async function contractFiles(root: string, changed: readonly string[], signal: A
  * exercises the change.
  */
 async function testRung(root: string, base: string, changed: readonly string[], signal: AbortSignal, ops: OperationSink,
-  against: Against, selected: readonly ProjectChecks[], sourceDeadline: () => number): Promise<Pick<ReceiptFacts, "tests" | "exercises">> {
+  selected: readonly ProjectChecks[], sourceDeadline: () => number): Promise<Pick<ReceiptFacts, "tests" | "exercises">> {
   const projects = owningProjects(selected, changed);
-  const tests = (await runCommands(root, projects, changed, signal, ops, undefined, against)).map((run) => ({ ...run,
+  const tests = (await runCommands(root, projects, changed, signal, ops, base)).map((run) => ({ ...run,
     verdict: commandVerdict(run.evidence.outcome, run.origin?.cause === "preexisting") }));
   const passed = tests.every(({ evidence }) => evidence.outcome === "passed");
   // A snapshot or a fixture counts as a test for weakened evidence, but is not one a runner can run alone.
   const runnable = changed.filter((path) => isTestPath(path) && isSourcePath(path));
   const present = (await Promise.all(runnable.map(async (path) => await readIfPresent(join(root, path)) === undefined ? [] : [path]))).flat();
-  const exercises = passed ? await exerciseTests(root, base, present, changed, projects, signal, ops, undefined) : [];
+  const exercises = passed ? await exerciseTests(root, base, present, changed, projects, signal, ops) : [];
   if (!passed || exercises.length === 0) return { tests, exercises };
-  const source = await exerciseSourcePaths(root, base, present, changed, selected, signal, ops, undefined, sourceDeadline());
+  const source = await exerciseSourcePaths(root, base, present, changed, selected, signal, ops, sourceDeadline());
   return { tests, exercises: exercises.map((exercise) => ({ ...exercise, ...source.get(exercise.path) })) };
 }
 
@@ -385,7 +385,7 @@ async function settledChange(change: Change, run: Pick<Receipt, "base" | "starte
     proofs.push({ path, evidence, verdict: gateVerdict(evidence.outcome) });
   }
   let deadline: number | undefined;
-  const rung = await testRung(change.root, change.base, change.changed, signal, operations, { base: change.base },
+  const rung = await testRung(change.root, change.base, change.changed, signal, operations,
     projects, () => deadline ??= performance.now() + 120_000);
   stopIf(signal);
   const sources = await provedSources(change.root, change.base, proofs);

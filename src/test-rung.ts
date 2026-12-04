@@ -28,11 +28,9 @@ const defaultTimeoutMs = 15 * 60_000;
  * Run one of the project's checks in the shell Tesota gives for them (`HostParts.shellConfig`),
  * from `cwd`, through `runProcess`.
  */
-export async function runShell(command: string, cwd: string, signal: AbortSignal, timeoutMs: number = defaultTimeoutMs,
-  env?: Environment): Promise<{ outcome: CommandOutcome; output: string }> {
+export async function runShell(command: string, cwd: string, signal: AbortSignal, timeoutMs: number = defaultTimeoutMs): Promise<{ outcome: CommandOutcome; output: string }> {
   const config = checkShell();
-  const { ended, exitCode, output } = await runProcess(config.shell, [...config.args, command], cwd, signal, timeoutMs, undefined,
-    env === undefined ? {} : { env: { ...process.env, ...env } });
+  const { ended, exitCode, output } = await runProcess(config.shell, [...config.args, command], cwd, signal, timeoutMs);
   return { outcome: ended === "exited" ? exitCode === 0 ? "passed" : "failed" : ended, output };
 }
 
@@ -84,9 +82,6 @@ interface CommandOrigin {
   readonly reason: string;
 }
 
-/** The base a command's failure is compared with. */
-export type Against = { readonly base: string };
-
 const limits = "Shows only that the project's commands passed on these files; it says nothing about what the tests " +
   "leave unchecked.";
 
@@ -106,11 +101,11 @@ function bytes(root: string, path: string): Buffer | undefined {
  * check did not finish: its cause stays unknown and it is never rerun on the base.
  */
 export async function runCommands(root: string, projects: readonly ProjectChecks[], changed: readonly string[],
-  signal: AbortSignal, ops: OperationSink = noOperations, env?: Environment, against?: Against): Promise<CommandRun[]> {
-  const ran = await commandRuns(root, projects, changed, signal, ops, env);
+  signal: AbortSignal, ops: OperationSink = noOperations, base?: string): Promise<CommandRun[]> {
+  const ran = await commandRuns(root, projects, changed, signal, ops);
   const compared = ran.filter(({ outcome }) => outcome === "failed" || outcome === "passed");
-  if (against === undefined || compared.length === 0) return ran.map(({ run }) => run);
-  const comparisons = new Map((await originsOnBase(root, against, compared, changed, signal, ops, env)).map((comparison, k) => [compared[k], comparison]));
+  if (base === undefined || compared.length === 0) return ran.map(({ run }) => run);
+  const comparisons = new Map((await originsOnBase(root, base, compared, changed, signal, ops)).map((comparison, k) => [compared[k], comparison]));
   return ran.map((each) => ({ ...each.run, ...comparisons.get(each) }));
 }
 
@@ -125,7 +120,7 @@ interface Ran {
 }
 
 async function commandRuns(root: string, projects: readonly ProjectChecks[], changed: readonly string[],
-  signal: AbortSignal, ops: OperationSink, env: Environment | undefined): Promise<Ran[]> {
+  signal: AbortSignal, ops: OperationSink): Promise<Ran[]> {
   const hash = contentHash(changed.map((path) => ({ path, content: read(root, path) })));
   const runs: Ran[] = [];
   const spec = (command: string): OperationSpec => ({ method: "command", target: command });
@@ -146,8 +141,8 @@ async function commandRuns(root: string, projects: readonly ProjectChecks[], cha
         const problem = project.approval === undefined && project.unavailable !== undefined ? project.unavailable
           : selectedInvocationProblem(root, project, check);
         if (problem !== undefined) return { outcome: "not_started", output: problem, results: undefined };
-        if (probe !== undefined) return probeRun(probe, root, signal, env, check.timeoutMs);
-        return runCheck(root, project, check, signal, env);
+        if (probe !== undefined) return probeRun(probe, root, signal, check.timeoutMs);
+        return runCheck(root, project, check, signal);
       };
       const ran: BaseRun = signal.aborted ? { ...await runShell(command, root, signal), results: undefined }
         : await ops.run(spec(command), execute, (ran) => ran.outcome, id);
@@ -208,21 +203,21 @@ function selectedInvocationProblem(root: string, project: ProjectChecks, check: 
  * would not show the base's state: none, a start the base doesn't hold, or
  * a change to what decides the dependencies the base borrows from the checkout.
  */
-async function originsOnBase(root: string, against: Against, failing: readonly Ran[], changed: readonly string[],
-  signal: AbortSignal, ops: OperationSink, env: Environment | undefined): Promise<Pick<CommandRun, "origin" | "baseline">[]> {
+async function originsOnBase(root: string, base: string, failing: readonly Ran[], changed: readonly string[],
+  signal: AbortSignal, ops: OperationSink): Promise<Pick<CommandRun, "origin" | "baseline">[]> {
   const unknown = (reason: string): Pick<CommandRun, "origin" | "baseline">[] => failing.map(({ outcome }) => ({
     ...outcome === "failed" ? { origin: { cause: "unknown" as const, reason } } : {},
     baseline: { outcome: "not_started", output: reason } }));
-  const configurationProblem = await baseConfigurationProblem(root, against.base, changed, failing.map(({ project }) => project), signal);
+  const configurationProblem = await baseConfigurationProblem(root, base, changed, failing.map(({ project }) => project), signal);
   if (configurationProblem !== undefined) return unknown(configurationProblem);
-  const declarationProblem = await declarationsAtBase(against.base, failing.map(({ project }) => project));
+  const declarationProblem = await declarationsAtBase(base, failing.map(({ project }) => project));
   if (declarationProblem !== undefined) return unknown(declarationProblem);
   try {
-    return await atBase(root, against.base, async (project) => {
+    return await atBase(root, base, async (project) => {
       const found: Pick<CommandRun, "origin" | "baseline">[] = [];
       for (const { project: selected, check, run, outcome, results, probe } of failing) {
         const base = await ops.run({ method: "base_command", target: run.command },
-          () => probe === undefined ? runCheck(project, selected, check, signal, env) : probeRun(probe, project, signal, env, check.timeoutMs),
+          () => probe === undefined ? runCheck(project, selected, check, signal) : probeRun(probe, project, signal, check.timeoutMs),
           (ended) => ended.outcome);
         const origin = commandOrigin(outcome, results, base);
         found.push({ ...origin === undefined ? {} : { origin }, baseline: { outcome: base.outcome, output: base.output ?? "" } });
@@ -364,7 +359,7 @@ async function declarationsAtBase(base: string, projects: readonly ProjectChecks
 }
 
 /** One invocation, authorized at its original checkout and confined to its actual execution root. */
-async function runCheck(root: string, project: ProjectChecks, check: CheckCommand, signal: AbortSignal, env?: Environment): Promise<BaseRun> {
+async function runCheck(root: string, project: ProjectChecks, check: CheckCommand, signal: AbortSignal): Promise<BaseRun> {
   root = executionRoot(root, project);
   const { folder } = check;
   const { approval } = project;
@@ -375,18 +370,18 @@ async function runCheck(root: string, project: ProjectChecks, check: CheckComman
     return { outcome: "not_started", output: "the declared test report could not be cleared safely", results: undefined };
   }
   const started = Date.now();
-  const ran = await runShell(check.command, cwd, signal, check.timeoutMs, env);
+  const ran = await runShell(check.command, cwd, signal, check.timeoutMs);
   return { ...ran, results: check.reports === undefined ? readTestResults(root, reportsWritten(root, folder, started))
     : readTestResults(cwd, check.reports) };
 }
 
 /** The selected project's whole checks run in a base worktree, with the same approval and execution contracts. */
-async function baseRun(selected: ProjectChecks, project: string, signal: AbortSignal, env?: Environment): Promise<BaseRun> {
+async function baseRun(selected: ProjectChecks, project: string, signal: AbortSignal): Promise<BaseRun> {
   const { commands, folder } = selected;
   const reports = commands.flatMap((check) => (check.reports ?? []).map((report) => posix.join(check.folder, report)));
   const started = Date.now();
   for (const check of commands) {
-    const ran = await runCheck(project, selected, check, signal, env);
+    const ran = await runCheck(project, selected, check, signal);
     if (ran.outcome !== "passed") return ran;
   }
   return { outcome: "passed", results: reports.length > 0 ? readTestResults(executionRoot(project, selected), reports)
@@ -455,9 +450,6 @@ function credited(verdict: TestExercise, file: string | undefined, by: string, o
   return missing === undefined ? { ...verdict, reason: `${verdict.reason}; ${by}` }
     : { ...verdict, sensitivity: "unknown", reason: `${but} passed and ${missing}` };
 }
-
-/** What a command's environment adds to Tesota's own. */
-export type Environment = Readonly<Record<string, string>>;
 
 /** A path as one word for the POSIX shell the project's checks run in. */
 const quoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
@@ -549,11 +541,11 @@ function probeResults(probe: Probe, project: string, output: string): TestResult
  * from the runner's folder, so that the tests it names are named by their
  * file there, as the runner was given them.
  */
-async function probeRun(probe: Probe, project: string, signal: AbortSignal, env?: Environment, timeoutMs?: number): Promise<BaseRun> {
+async function probeRun(probe: Probe, project: string, signal: AbortSignal, timeoutMs?: number): Promise<BaseRun> {
   const report = posix.join(probe.folder, probe.report);
   if (clearTestReports(project, [report]).length > 0) return { outcome: "not_started", results: undefined };
   try {
-    const { outcome, output } = await runShell(probe.command, project, signal, timeoutMs, env);
+    const { outcome, output } = await runShell(probe.command, project, signal, timeoutMs);
     return { outcome, output: `Invocation: ${probe.command}\n${output}`,
       results: probeResults(probe, project, output) };
   } finally { clearTestReports(project, [report]); }
@@ -571,7 +563,7 @@ async function probeRun(probe: Probe, project: string, signal: AbortSignal, env?
  */
 async function againstBase(project: string, root: string, tests: readonly string[], changed: readonly string[],
   provenance: ReadonlyMap<string, TestExercise["provenance"]>, projects: readonly ProjectChecks[], signal: AbortSignal,
-  ops: OperationSink, env?: Environment): Promise<TestExercise[]> {
+  ops: OperationSink): Promise<TestExercise[]> {
   const found = new Map<string, TestExercise>();
   const reasons = new Map<string, string>();
   const folders = new Map<string, { owning: ProjectChecks; paths: string[] }>();
@@ -612,7 +604,7 @@ async function againstBase(project: string, root: string, tests: readonly string
       const onChange = alone(files);
       const target = onChange?.command ?? commands.map(({ command, folder }) => inFolder(folder, command)).join(" && ");
       const made = changes.get(key) ?? { target, ran: holding(changed, () => ops.run({ method: "command", target },
-        () => onChange === undefined ? baseRun(owning, project, signal, env) : probeRun(onChange, project, signal, env), ended)) };
+        () => onChange === undefined ? baseRun(owning, project, signal) : probeRun(onChange, project, signal), ended)) };
       changes.set(key, made);
       return made;
     };
@@ -627,9 +619,9 @@ async function againstBase(project: string, root: string, tests: readonly string
       const parent = planned.get(path);
       const control: OperationSpec = { method: "base_control", target: target(path), ...parent === undefined ? {} : { parent } };
       if (probe === undefined) {
-        const withTest = await holding([path], () => ops.run(exercising, () => baseRun(owning, project, signal, env), ended, planned.get(path)));
+        const withTest = await holding([path], () => ops.run(exercising, () => baseRun(owning, project, signal), ended, planned.get(path)));
         if (withTest.outcome !== "passed") {
-          without ??= await ops.run(control, () => baseRun(owning, project, signal, env), ended);
+          without ??= await ops.run(control, () => baseRun(owning, project, signal), ended);
         }
         const verdict = exercise(path, origin, withTest, without);
         const by = wholeCheckReason(project, folder, commands);
@@ -637,7 +629,7 @@ async function againstBase(project: string, root: string, tests: readonly string
           : { ...verdict, reason: `${verdict.reason}; ${by}` });
         continue;
       }
-      const withTest = await holding([path], () => ops.run(exercising, () => probeRun(probe, project, signal, env), ended, planned.get(path)));
+      const withTest = await holding([path], () => ops.run(exercising, () => probeRun(probe, project, signal), ended, planned.get(path)));
       const file = posix.relative(folder, path);
       const by = `by \`${probe.command}\`${others(withTest.results, file)}`;
       const unseen = withTest.outcome === "passed" ? unobserved(withTest.results, file) : undefined;
@@ -646,7 +638,7 @@ async function againstBase(project: string, root: string, tests: readonly string
         continue;
       }
       const verdict = exercise(path, origin, withTest, withTest.outcome === "passed" ? undefined
-        : await ops.run(control, () => probeRun(probe, project, signal, env), ended));
+        : await ops.run(control, () => probeRun(probe, project, signal), ended));
       if (verdict.sensitivity !== "fails_then_passes") { found.set(path, { ...verdict, reason: `${verdict.reason}; ${by}` }); continue; }
       // The folder's files together, then, when another of them fails there, this file alone.
       let change = withChange(paths);
@@ -694,7 +686,7 @@ async function baseConfigurationProblem(root: string, base: string, changed: rea
  * and none gives a verdict.
  */
 export async function exerciseTests(root: string, base: string, tests: readonly string[], changed: readonly string[],
-  projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations, env?: Environment): Promise<TestExercise[]> {
+  projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations): Promise<TestExercise[]> {
   if (tests.length === 0) return [];
   const provenance = new Map(await Promise.all(tests.map(async (path) => [path, await atCommit(root, base, path) ? "changed" : "added"] as const)));
   const unknown = (reason: string): TestExercise[] =>
@@ -704,7 +696,7 @@ export async function exerciseTests(root: string, base: string, tests: readonly 
   const declarationProblem = await declarationsAtBase(base, projects);
   if (declarationProblem !== undefined) return unknown(declarationProblem);
   try {
-    return await atBase(root, base, (project) => againstBase(project, root, tests, changed, provenance, projects, signal, ops, env));
+    return await atBase(root, base, (project) => againstBase(project, root, tests, changed, provenance, projects, signal, ops));
   } catch (error) {
     const why = error instanceof Error ? error.message.trim().split("\n").at(-1) ?? "" : String(error);
     return unknown(`the base could not be checked out: ${why}`);
@@ -777,7 +769,7 @@ async function restoreSource(project: string, base: string, source: string, sign
  * The shared deadline includes setup and controls; process cleanup is awaited even after its measurement budget expires.
  */
 export async function exerciseSourcePaths(root: string, base: string, tests: readonly string[], changed: readonly string[],
-  projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations, env?: Environment,
+  projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations,
   deadline: number = performance.now() + 120_000): Promise<ReadonlyMap<string, SourceExercise>> {
   // runShell also serves model checks before the first frame; keep parser-backed classification at settlement.
   const { isSourcePath, isTestPath } = await import("./verification-changes.js");
@@ -807,7 +799,7 @@ export async function exerciseSourcePaths(root: string, base: string, tests: rea
         }
         await sourceCandidate(project, root, changed, bounded);
         const control = await ops.run({ method: "source_exercise", target: probe.command },
-          () => probeRun(probe, project, bounded, env), (ran) => ran.outcome);
+          () => probeRun(probe, project, bounded), (ran) => ran.outcome);
         if (!sourceControlHeld(project, root, changed, hash, control)) throw new Error("the candidate control did not pass unchanged in the source-exercise worktree");
         const noticed = new Map(paths.map((path) => [path, [] as string[]]));
         const gaps = new Map(paths.map((path) => [path, [] as { path: string; reason: string }[]]));
@@ -819,7 +811,7 @@ export async function exerciseSourcePaths(root: string, base: string, tests: rea
           await sourceCandidate(project, root, changed, bounded);
           await restoreSource(project, base, source, bounded);
           const reverted = await ops.run({ method: "source_exercise", target: source },
-            () => probeRun(probe, project, bounded, env), (ran) => ran.outcome);
+            () => probeRun(probe, project, bounded), (ran) => ran.outcome);
           for (const path of paths) {
             if (sourceNoticed(control, reverted, posix.relative(selected.folder, path))) noticed.get(path)?.push(source);
             else gaps.get(path)?.push({ path: source, reason: "the isolated reversion produced no attributable assertion failure in this test file" });
@@ -828,7 +820,7 @@ export async function exerciseSourcePaths(root: string, base: string, tests: rea
         // A fresh confirmation guards runner-written candidate changes and a failed final control; partial results are never promoted.
         await sourceCandidate(project, root, changed, bounded);
         const confirmed = await ops.run({ method: "source_exercise", target: probe.command },
-          () => probeRun(probe, project, bounded, env), (ran) => ran.outcome);
+          () => probeRun(probe, project, bounded), (ran) => ran.outcome);
         if (!sourceControlHeld(project, root, changed, hash, confirmed)) {
           throw new Error("the source-exercise confirmation did not pass on the unchanged candidate");
         }

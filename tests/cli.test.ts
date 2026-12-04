@@ -30,7 +30,7 @@ it.each([[[]], [["review"]]])("rejects %j as a usage error, naming the commands"
 });
 
 it("runs verify", async () => {
-  const { code, out, error } = await tesota(["verify", "--base", "HEAD", "--owner", "operator"], testedProject());
+  const { code, out, error } = await tesota(["verify", "--base", "HEAD", "--owner", "octocat"], testedProject());
   expect([code, out]).toEqual([3, ""]);
   expect(error).toContain("Nothing differs from HEAD");
 });

@@ -39,10 +39,10 @@ it("records the proof files its own proving wrote, so a commit holding them expo
   expect(receipt.changed === "unreadable" ? "unreadable" : receipt.changed.map(({ path }) => path))
     .toEqual(["src/rule.dfy", "src/rule.dfy.gen", "src/rule.ts"]);
   commit(root, "checked change with its proof");
-  expect(await subjectOf(root, receipt, "operator")).toMatchObject({ stale: [], changedAfter: [] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: [], changedAfter: [] });
   write(root, { "src/rule.dfy": "// edited after the run\n" });
   commit(root, "later edit");
-  expect(await subjectOf(root, receipt, "operator")).toMatchObject({ stale: ["src/rule.ts"], changedAfter: ["src/rule.dfy"] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: ["src/rule.ts"], changedAfter: ["src/rule.dfy"] });
 });
 
 it("records a failed or vacuous proof as failing and one that could not run as not run", () => {

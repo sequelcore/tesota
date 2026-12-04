@@ -38,7 +38,7 @@ export function expectStaleReceipt(recorded: Receipt, check: "tests" | "proof", 
     detail: expect.stringContaining("stale") }));
   expect(receiptSummary(receipt).methods.find(({ method }) => method === (check === "tests" ? "Tested" : "Proved"))?.text)
     .toContain(`${subject} · stale`);
-  for (const text of [renderReceipt(receipt), receiptMarkdown(receipt, { commit: "abc123", owner: "operator", stale: [], changedAfter: [] })]) {
+  for (const text of [renderReceipt(receipt), receiptMarkdown(receipt, { commit: "abc123", owner: "octocat", stale: [], changedAfter: [] })]) {
     expect(text).toContain("stale");
     expect(text).toContain("current content was not checked");
     expect(text).not.toMatch(/did not run|could not run/u);

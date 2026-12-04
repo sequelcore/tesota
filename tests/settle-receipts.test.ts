@@ -56,10 +56,10 @@ it("the export still catches content edited after a passing settled receipt (#61
   const receipt = await settle(root);
   expect(receipt.codeEvidence.tests[0]?.evidence.outcome).toBe("passed");
   commit(root, "checked change");
-  expect(await subjectOf(root, receipt, "operator")).toMatchObject({ stale: [], changedAfter: [] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: [], changedAfter: [] });
   write(root, { "value.js": "999\n" });
   commit(root, "later edit");
-  expect(await subjectOf(root, receipt, "operator")).toMatchObject({ stale: ["bun run check"], changedAfter: ["value.js"] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: ["bun run check"], changedAfter: ["value.js"] });
 });
 
 it("leaves a receipt verifying nothing, with what the checkout holds, when stopped before any check", async () => {

@@ -26,16 +26,16 @@ const base = [
   "}",
   "",
 ].join("\n");
-// The request fixes clamp's body, and gives total a precondition and a stronger ensures.
+// The change fixes clamp's body, and gives total a precondition and a stronger ensures.
 const changed = base.replace("return 1;", "return 0;").replace("//@ ensures \\result >= 0\nexport function total",
   "//@ requires amount >= 0\n//@ ensures \\result === amount\nexport function total");
 
 it("reads each function's contract, not proof annotations inside bodies or unannotated functions", async () => {
   expect((await contracts("src/rules.ts", base))).toMatchObject([
-    { path: "src/rules.ts", name: "clamp", text: "//@ ensures \\result >= 0\nexport function clamp(value: number): number {",
+    { path: "src/rules.ts", name: "clamp",
       line: 1, endLine: 2, bodyEnd: 5, annotations: [{ line: 1, text: "//@ ensures \\result >= 0" }], readsAbove: true,
       parameters: ["value"] },
-    { path: "src/rules.ts", name: "total", text: "//@ ensures \\result >= 0\nexport function total(amount: number): number {",
+    { path: "src/rules.ts", name: "total",
       line: 11, endLine: 12, bodyEnd: 15 },
   ]);
 });
@@ -44,7 +44,7 @@ it("keeps a contract across comment lines before its function, as LemmaScript do
   const commented = "//@ ensures \\result > 0\n// reviewed\n\n/**\n * Doc.\n */\n/* reviewed\n   again\n*/\nexport function f(): number {\n" +
     "  return 1;\n}\n";
   expect((await contracts("src/rule.ts", commented))).toMatchObject([{ path: "src/rule.ts", name: "f",
-    text: "//@ ensures \\result > 0\nexport function f(): number {", line: 1, endLine: 10, bodyEnd: 12 }]);
+    line: 1, endLine: 10, bodyEnd: 12 }]);
   expect((await contracts("src/rule.ts", commented.replace("// reviewed", "const k = 1;")))).toEqual([]);
 });
 
@@ -94,8 +94,7 @@ it("reads the function annotations before a body's first statement, where LemmaS
     "  //@ assume n < 10", "  const k = n + 1;", "  //@ ensures \\result > 0", "  return k;", "}", "",
     "export function g({ n }: { n: number }): number {", "  //@ ensures \\result === n", "  return n;", "}", ""].join("\n");
   expect((await contracts("src/rule.ts", source))).toMatchObject([
-    { name: "f", line: 1, endLine: 2, bodyEnd: 9, annotations: [{ line: 1, text: "//@ requires n > 0" }, { line: 4, text: "//@ ensures \\result > n" }],
-      text: "//@ requires n > 0\nexport function f(n: number): number {\n//@ ensures \\result > n", parameters: ["n"] },
+    { name: "f", line: 1, endLine: 2, bodyEnd: 9, annotations: [{ line: 1, text: "//@ requires n > 0" }, { line: 4, text: "//@ ensures \\result > n" }], parameters: ["n"] },
     { name: "g", line: 11, endLine: 11, bodyEnd: 14, parameters: undefined },
   ]);
 });
