@@ -40,7 +40,7 @@ it("keeps a unit's assessment visible when another unit's review could not run (
 
 it("keeps failed mechanical checks visible", () => {
   expect(receiptStanding(emptyReceipt)).toBe("unchanged");
-  expect(receiptStanding({ ...emptyReceipt, stopped: "the operator stopped the run" })).toBe("incomplete");
+  expect(receiptStanding({ ...emptyReceipt, stopped: "verification was stopped before it finished" })).toBe("incomplete");
   const failing = { command: "npm test", verdict: "send_back" as const, evidence: { verifier: "command" as const, claim: "the tests pass",
     limits: "", outcome: "failed" as const, output: "1 failed", durationMs: 1, files: [], contentHash: "" } };
   expect(receiptStanding({ ...emptyReceipt, codeEvidence: { ...emptyReceipt.codeEvidence, tests: [failing] } })).toBe("failed");
@@ -63,7 +63,7 @@ it("fences the receipt longer than any run of backticks in it, so a path cannot 
 it("says nothing was verified when a run stopped and still shows request-review status", () => {
   const receipt: Receipt = { ...emptyReceipt, stopped: "quota exhausted" };
   expect(receiptFindings(receipt)).toEqual([{ standing: "decide", check: "coverage", label: "Not verified",
-    subject: "this request's changes", detail: "quota exhausted", more: [] }]);
+    subject: "the change", detail: "quota exhausted", more: [] }]);
   const text = renderReceipt(receipt);
   expect(text).toContain("quota exhausted");
   expect(text).toContain("none recorded");

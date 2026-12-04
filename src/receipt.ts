@@ -291,7 +291,7 @@ const sensitivityText: Readonly<Record<TestExercise["sensitivity"], string>> = {
 
 /** Who set what a test expects: this request, when it added the test or changed it. */
 const provenanceWords: Readonly<Record<TestExercise["provenance"], string>> = {
-  added: "added in this request", changed: "changed in this request",
+  added: "added by the change", changed: "changed by the change",
 };
 
 /** A test against the base, as one line of words: what it did there, then who set what it expects. */
@@ -745,7 +745,7 @@ const shortReason = (reason: string): string =>
  */
 export function receiptFindings(receipt: Receipt): Finding[] {
   if (receipt.stopped !== undefined) {
-    return [{ standing: "decide", check: "coverage", label: "Not verified", subject: "this request's changes",
+    return [{ standing: "decide", check: "coverage", label: "Not verified", subject: "the change",
       detail: receipt.stopped, more: [] }];
   }
   return [...unitFindings(allEvidence(receipt)),
@@ -755,7 +755,7 @@ export function receiptFindings(receipt: Receipt): Finding[] {
 /** One unit's findings, from the folder Pi runs in; each unit's tests decide how its unproved files are worded. */
 function unitFindings(receipt: UnitEvidence, folder = ""): Finding[] {
   if (!verified(receipt)) {
-    return [{ standing: "decide", check: "coverage", label: "Not verified", subject: "this request's changes",
+    return [{ standing: "decide", check: "coverage", label: "Not verified", subject: "the change",
       detail: receipt.reason ?? "the project has no Git repository, so Tesota cannot tell which files changed", more: [] }];
   }
   const tested = receipt.tests.length > 0 && receipt.tests.every(({ verdict }) => verdict === "proved");
@@ -835,7 +835,7 @@ function fingerprintFindings(receipt: UnitEvidence, folder = ""): Finding[] {
     ? "recorded exercise and contract measurements do not establish request attribution"
     : "test exercise, contract strength and ClaimCheck were not measured";
   return [...resolved(receipt) ? [] : [{ standing: "gap" as const, check: "coverage" as const,
-    label: "Attribution unresolved", subject: folder, detail: `${folder === "" ? "" : `${folder}: `}history moved, could not be read, or was not captured; ${measurements}. Changes are compared with the request's start, not attributed to this request`, more: [] }],
+    label: "Attribution unresolved", subject: folder, detail: `${folder === "" ? "" : `${folder}: `}history moved, could not be read, or was not captured; ${measurements}. Changes are compared with the base`, more: [] }],
   ...([receipt.startState, receipt.endState] as const).flatMap((state, k): Finding[] => state?.status !== "unknown" ? []
     : [{ standing: "gap", check: "coverage", label: k === 0 ? "Unknown start state" : "Unknown end state", subject: "",
       detail: `${state.reason}; verification compares against the admission base`, more: [] }]),
@@ -1070,7 +1070,7 @@ export function receiptSummary(receipt: Receipt): ReceiptSummary {
     methods: receipt.stopped === undefined ? methodRows(allEvidence(receipt)) : methodRows({ ...noEvidence.codeEvidence, ...noEvidence.specificationEvidence }),
     notes: grouped(of("holds").filter(({ check }) => check === "coverage")),
     flags: grouped(of("decide")), limits: grouped(of("gap")), opinions,
-    context: (inherited === 0 ? [] : [`${plural(inherited, "file", "files")} already uncommitted, not this request's`]).join(" · "),
+    context: (inherited === 0 ? [] : [`${plural(inherited, "file", "files")} already uncommitted, not part of the change`]).join(" · "),
   };
 }
 
@@ -1136,13 +1136,13 @@ export function receiptSpecificationLines(receipt: Receipt, expanded = true): st
 
 /** A stopped run's inventory: each path it left changed, or why it could not be read. */
 function leftLines(receipt: Receipt): string[] {
-  return typeof receipt.changed === "string" ? [`  not read      what the run left changed: ${receipt.reason ?? "Git could not tell"}`]
+  return typeof receipt.changed === "string" ? [`  not read      the changed files: ${receipt.reason ?? "Git could not tell"}`]
     : receipt.changed.map(({ path, blob }) => `  left changed  ${path}${blob === null ? " (deleted)" : ""}`);
 }
 
 /** The receipt's evidence lines, as its details show them. */
 function receiptLines(receipt: Receipt): string[] {
-  if (receipt.stopped !== undefined) return [`  not verified  this request's changes: ${receipt.stopped}`, ...leftLines(receipt)];
+  if (receipt.stopped !== undefined) return [`  not verified  the change: ${receipt.stopped}`, ...leftLines(receipt)];
   return [...unitLines(allEvidence(receipt)),
   // One row for the whole change, last: it sums up the diff, not the evidence.
   ...linesRow(allEvidence(receipt).lines),
@@ -1153,12 +1153,12 @@ function receiptLines(receipt: Receipt): string[] {
 /** One unit's lines of the receipt, from the folder Pi runs in. */
 function unitLines(receipt: UnitEvidence): string[] {
   if (!verified(receipt)) {
-    return [`  not verified  this request's changes: ${receipt.reason ?? "the project has no Git repository, so Tesota cannot tell which files changed"}`];
+    return [`  not verified  the change: ${receipt.reason ?? "the project has no Git repository, so Tesota cannot tell which files changed"}`];
   }
   const tested = receipt.tests.length > 0 && receipt.tests.every(({ verdict }) => verdict === "proved");
   const listed = [
     ...fingerprintFindings(receipt).filter(({ label }) => label !== "Attribution unresolved").map(({ label, subject, detail }) => `  not measured  ${label}: ${subject}${subject === "" ? "" : ": "}${detail}`),
-    ...receipt.inherited.length === 0 ? [] : [`  inherited     ${receipt.inherited.length} ${receipt.inherited.length === 1 ? "file" : "files"} already uncommitted, not this request's`,
+    ...receipt.inherited.length === 0 ? [] : [`  inherited     ${receipt.inherited.length} ${receipt.inherited.length === 1 ? "file" : "files"} already uncommitted, not part of the change`,
       ...receipt.inherited.map((path) => `                ${path}`),
       "                The tests ran with them; an exercise test relying on them may be misjudged against the base."],
     ...receipt.proofs.flatMap(({ path, verdict, evidence }) =>

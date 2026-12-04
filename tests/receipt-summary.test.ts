@@ -18,7 +18,7 @@ const synthetic: Receipt = { ...emptyReceipt, requestContext: { requests: [{ run
       assessment: { verdict: "mismatch", explanation: "The contract permits changing amounts below 100." } }] },
     openCases: { status: "listed", model: "test/lister", cases: [{ input: "total(100)", outcomes: ["100", "90"] }] } } };
 
-const stopped: Receipt = { ...emptyReceipt, stopped: "the operator stopped the run while Tesota verified it" };
+const stopped: Receipt = { ...emptyReceipt, stopped: "verification was stopped before it finished" };
 const outside: Receipt = { ...emptyReceipt, repository: false };
 
 describe.each([["synthetic", synthetic], ["stopped", stopped], ["outside Git", outside]] as const)("current %s receipt", (_name, receipt) => {
@@ -61,7 +61,7 @@ it.each(["no_mismatch_identified", "partial_match", "mismatch", "suspected_vacui
 
 it.each([
   ["listed-empty", { status: "listed", model: "test/lister", cases: [] }],
-  ["disabled", { status: "disabled", reason: "operator disabled open cases" }],
+  ["disabled", { status: "disabled", reason: "tesota verify calls no model" }],
   ["unavailable", { status: "not_run", reason: "no model is selected" }],
 ] as const)("always shows %s open-case status and no-contract comparison", (_name, openCases) => {
   const receipt: Receipt = { ...emptyReceipt, requestReview: { ...emptyReceipt.requestReview, openCases } };

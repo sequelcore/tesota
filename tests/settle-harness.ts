@@ -128,7 +128,7 @@ export async function settle(root: string, base: string = head(root), signal?: A
 /** The receipt's detail lines, without the line naming its base and the disabled open-case row every receipt carries. */
 export function facts(receipt: Receipt): string {
   return receiptDetailLines(receipt).filter((line) => !line.startsWith("From ")
-    && line !== "  not listed    the cases the request leaves open: the operator disabled open cases").join("\n");
+    && line !== "  not listed    the cases the request leaves open: tesota verify calls no model").join("\n");
 }
 
 /** A base whose own test already fails, a change that fixes it and adds a test for a module the base lacks. */

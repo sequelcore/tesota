@@ -94,7 +94,7 @@ describe("the receipt's standing (#668)", () => {
     expect(receiptStanding({ ...tested,
         codeEvidence: { ...tested.codeEvidence, exercises: [{ ...noticing, sensitivity: "passes_on_base" }] }
     })).toBe("incomplete");
-    expect(receiptStanding({ ...tested, stopped: "the operator stopped the run" })).toBe("incomplete");
+    expect(receiptStanding({ ...tested, stopped: "verification was stopped before it finished" })).toBe("incomplete");
   });
 
   // A check that couldn't run, or whose evidence is stale, is a gap: `failed` means a check ran and showed the change wrong.

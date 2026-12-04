@@ -143,11 +143,11 @@ it("mutates only the changed contracts and records the comparison with the reque
   expect(strength.contracts).toEqual([{ path: "src/rules.ts", name: "total",
     lines: ["//@ requires amount >= 0", "//@ ensures \\result === amount"], mutation: { rejected: 3, survived: [], inconclusive: 0, equivalent: 0 } }]);
   expect(strength.contractComparison).toEqual({ scope: "eligible_changed_contracts", status: "disabled",
-    reason: "contract comparison disabled by the operator",
-    runs: [{ status: "disabled", reason: "contract comparison disabled by the operator", folder: "" }],
+    reason: "tesota verify calls no model",
+    runs: [{ status: "disabled", reason: "tesota verify calls no model", folder: "" }],
     contracts: [{ folder: "", path: "src/rules.ts", name: "total", text: expect.stringContaining("//@ requires amount >= 0") }] });
   expect(renderReceipt({ ...emptyReceipt, requestReview: { ...emptyReceipt.requestReview, contractComparison: strength.contractComparison } }))
-    .toContain("Contract comparison: disabled; contract comparison disabled by the operator");
+    .toContain("Contract comparison: disabled; tesota verify calls no model");
   expect(await contractStrength([{ path: "src/rules.ts", source: base, baseSource: base }], new AbortController().signal))
     .toEqual({ contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } });
 });

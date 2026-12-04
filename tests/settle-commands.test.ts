@@ -52,8 +52,8 @@ it("runs the project's tests and the changed tests' exercise of a committed chan
   // The snapshot and the fixture are no tests a runner runs alone, so they get no line of their own on the base.
   expect(facts(receipt)).toBe([
     "  passed        bun run test",
-    "  notices change test/negative.test.mjs: fails on the base, passes with the change; by the whole check, `bun run test`; added in this request",
-    "  passes on base test/positive.test.mjs: it passes without the change too; by the whole check, `bun run test`; added in this request",
+    "  notices change test/negative.test.mjs: fails on the base, passes with the change; by the whole check, `bun run test`; added by the change",
+    "  passes on base test/positive.test.mjs: it passes without the change too; by the whole check, `bun run test`; added by the change",
     "  not proved    src/price.mjs: no proof covers it; the project's commands pass with it",
     "  changed lines implementation +1 -1 · tests +10 -0"].join("\n"));
   expect(receipt.codeEvidence.tests.map(({ command, evidence }) => [command, evidence.verifier, evidence.files]))
@@ -75,7 +75,7 @@ it("neither flags nor lists as not proved a test file that only gains a test", a
   expect(facts(receipt)).toBe([
     "  passed        bun run test",
     "  notices change test/price.test.mjs: fails on the base, passes with the change; " +
-    "by the whole check, `bun run test`; changed in this request",
+    "by the whole check, `bun run test`; changed by the change",
     "  not proved    src/price.mjs: no proof covers it; the project's commands pass with it",
     "  changed lines implementation +1 -1 · tests +1 -0"].join("\n"));
   expect(receipt.specificationEvidence.weakened).toEqual([]);
@@ -97,13 +97,13 @@ it("records failing tests, and names them when the project writes a test report"
 
 it("counts a new test as exercising the change when its tests newly fail on a base that fails anyway", async () => {
   expect(facts(await newTestOverFailingBase(junit))).toContain("  notices change test/discount.test.mjs: fails on the base, passes with the change; " +
-    "by the whole check, `bun run test`; added in this request");
+    "by the whole check, `bun run test`; added by the change");
 }, 60_000);
 
 it("says a test report would tell, when the base fails with and without a new test and writes none", async () => {
   expect(facts(await newTestOverFailingBase("node --test"))).toContain("  not checked   test/discount.test.mjs: on the base it failed, but so does the " +
     "base without it, and no test report says which tests fail; by the whole check, `bun run test`; " +
-    "added in this request");
+    "added by the change");
 }, 60_000);
 
 it("leaves a failure the base already had to the operator, when the test reports show the same tests failing there", async () => {
@@ -130,7 +130,7 @@ it("gives no verdict on the base when the change touches what decides the depend
   write(root, { "package.json": JSON.stringify({ type: "module", scripts: { test: "node --test" }, description: "changed" }),
     "src/price.mjs": "export const total = (n) => Math.max(n, 0);\n", "test/negative.test.mjs": priceTest(-1, 0) });
   expect(facts(await settle(root))).toContain("  not checked   test/negative.test.mjs: the change touches " +
-    "package.json, and the base runs with the checkout's dependencies, so a run there may not be faithful; added in this request");
+    "package.json, and the base runs with the checkout's dependencies, so a run there may not be faithful; added by the change");
 }, 60_000);
 
 it("names what a stop interrupted and what it never started, and lists what the checkout holds (#590)", async () => {
@@ -144,7 +144,7 @@ it("names what a stop interrupted and what it never started, and lists what the 
   const settling = settle(root, head(root), controller.signal);
   await vi.waitFor(() => { expect(existsSync(started)).toBe(true); }, { timeout: 20_000, interval: 50 });
   controller.abort();
-  expect(await settling).toMatchObject({ stopped: "the operator stopped the run while Tesota verified it; "
+  expect(await settling).toMatchObject({ stopped: "verification was stopped before it finished; "
     + "interrupted: project check bun run typecheck; not started: project check bun run lint, project check bun run test; "
     + "no later check ran", changed: [{ path: "src/a.mjs", blob: expect.any(String) }] });
 }, 60_000);
