@@ -31,7 +31,7 @@ tesota verify --base "$(git merge-base origin/main HEAD)" --json
 It writes the same receipt as an unsigned
 [in-toto Statement](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
 about the commit `HEAD` names, with the receipt as its predicate.
-[Receipt v3](../receipt-v3.md) specifies every field. A CI checkout is
+[Receipt v4](../receipt-v4.md) specifies every field. A CI checkout is
 often shallow: fetch the base before verifying.
 
 | Exit | Meaning |
@@ -47,10 +47,8 @@ neither completed nor failed goes to stderr as Markdown, with exit 3.
 
 ## What it records
 
-Every check runs in one pass, and a failure is recorded, not sent back to
-whoever wrote the change. Tesota calls no model, so the receipt's request review says that contract comparison
-and open cases were off. The receipt records `attribution: "diff"`: the
-change is everything that differs from the base.
+Every check runs in one pass, and a failure is recorded. The change is
+everything that differs from the base.
 
 Checks declared in `.tesota/checks.json` run only as the base commits
 them: a change that edits the declaration is flagged and its checks don't
@@ -69,4 +67,4 @@ Without either, Tesota writes no receipt and exits 3.
 ## Related
 
 - [Verification](verification.md)
-- [Receipt v3](../receipt-v3.md)
+- [Receipt v4](../receipt-v4.md)

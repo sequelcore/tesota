@@ -38,12 +38,11 @@ it("verifies a committed change against its base, crediting the test that exerci
   expect(error).toBe("");
   expect(code).toBe(0);
   const statement = JSON.parse(out) as { subject: { digest: { gitCommit: string } }[]; predicate: { result: string; traceId?: string;
-    custom: { receipt: { attribution?: string; startState?: unknown; codeEvidence: { exercises: { path: string; sources?: string[] }[] } } } } };
+    custom: { receipt: { version: number; codeEvidence: { exercises: { path: string; sources?: string[] }[] } } } } };
   expect(statement.subject[0]?.digest.gitCommit).toBe(head(root));
   expect(statement.predicate.result).toBe("COMPLETED");
   expect(statement.predicate.traceId).toBeUndefined();
-  expect(statement.predicate.custom.receipt.attribution).toBe("diff");
-  expect(statement.predicate.custom.receipt.startState).toBeUndefined();
+  expect(statement.predicate.custom.receipt.version).toBe(4);
   expect(statement.predicate.custom.receipt.codeEvidence.exercises.map(({ path, sources }) => [path, sources])).toEqual([["math.test.ts", ["math.ts"]]]);
 }, 60_000);
 
@@ -55,9 +54,7 @@ it("fails when a test fails, and writes the receipt as Markdown without --json",
   expect(code).toBe(1);
   expect(out).toContain("## Tesota receipt");
   expect(out).not.toContain("session `");
-  // No agent ran and no one asked: the receipt says neither.
   expect(out).not.toContain("generation");
-  expect(out).toContain("No request messages recorded.");
 }, 60_000);
 
 it("verifies uncommitted changes in the checkout as it stands", async () => {

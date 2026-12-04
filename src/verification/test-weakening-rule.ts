@@ -191,7 +191,7 @@ export function addsItems(before: readonly string[], after: readonly Token[], at
 
 /**
  * Whether a change to a test file may weaken the tests it held, against the
- * request's base: deleting the file, or editing it so that it removes a line
+ * base: deleting the file, or editing it so that it removes a line
  * that counts (`removalCounts`, `removes`) or adds one that changes how its
  * existing tests run (`changesRuns`): a focus or skip marker, a setup or
  * teardown hook, or a module mock. A new test file, or one that only gains

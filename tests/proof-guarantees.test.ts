@@ -1,8 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { changedContracts, contractStrength, contracts, unselectedContracts } from "../src/proof-guarantees.js";
 import { Operations } from "../src/operations.js";
-import { renderReceipt } from "../src/receipt.js";
-import { emptyReceipt } from "./receipts.js";
 
 /** Every mutant fails its proof: what mutation finds is under test in the proof-mutation tests. */
 vi.mock("../src/verification/lemmascript-verifier.js", async (original) => ({
@@ -122,8 +120,8 @@ it("reads the contracts of default-exported functions and arrow functions, as Le
 it("measures the strength of a contract a comment separates from its function", async () => {
   const source = "//@ ensures \\result > 0\n// reviewed\nexport function f(): number {\n  return 1;\n}\n";
   const strength = await contractStrength([{ path: "src/rule.ts", source, baseSource: undefined }], new AbortController().signal);
-  expect(strength.contracts).toMatchObject([{ name: "f", lines: ["//@ ensures \\result > 0"] }]);
-  expect(strength.contracts[0]?.mutation.rejected).toBeGreaterThan(0);
+  expect(strength).toMatchObject([{ name: "f", lines: ["//@ ensures \\result > 0"] }]);
+  expect(strength[0]?.mutation.rejected).toBeGreaterThan(0);
 });
 
 it("finds where a function's body closes, past braces inside strings and comments", async () => {
@@ -132,35 +130,22 @@ it("finds where a function's body closes, past braces inside strings and comment
   expect((await contracts("src/rule.ts", source))[0]?.bodyEnd).toBe(8);
 });
 
-it("takes only the contracts the request added or changed, whatever their indentation", async () => {
+it("takes only the contracts the change added or changed, whatever their indentation", async () => {
   expect((await changedContracts("src/rules.ts", changed, base)).map(({ name }) => name)).toEqual(["total"]);
   expect((await changedContracts("src/rules.ts", base.replace("//@ ensures", "  //@ ensures"), base))).toEqual([]);
   expect((await changedContracts("src/rules.ts", changed, undefined)).map(({ name }) => name)).toEqual(["clamp", "total"]);
 });
 
-it("mutates only the changed contracts and records the comparison with the request as disabled", async () => {
+it("mutates only the changed contracts", async () => {
   const strength = await contractStrength([{ path: "src/rules.ts", source: changed, baseSource: base }], new AbortController().signal);
-  expect(strength.contracts).toEqual([{ path: "src/rules.ts", name: "total",
+  expect(strength).toEqual([{ path: "src/rules.ts", name: "total",
     lines: ["//@ requires amount >= 0", "//@ ensures \\result === amount"], mutation: { rejected: 3, survived: [], inconclusive: 0, equivalent: 0 } }]);
-  expect(strength.contractComparison).toEqual({ scope: "eligible_changed_contracts", status: "disabled",
-    reason: "tesota verify calls no model",
-    runs: [{ status: "disabled", reason: "tesota verify calls no model", folder: "" }],
-    contracts: [{ folder: "", path: "src/rules.ts", name: "total", text: expect.stringContaining("//@ requires amount >= 0") }] });
-  expect(renderReceipt({ ...emptyReceipt, requestReview: { ...emptyReceipt.requestReview, contractComparison: strength.contractComparison } }))
-    .toContain("Contract comparison: disabled; tesota verify calls no model");
-  expect(await contractStrength([{ path: "src/rules.ts", source: base, baseSource: base }], new AbortController().signal))
-    .toEqual({ contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } });
+  expect(await contractStrength([{ path: "src/rules.ts", source: base, baseSource: base }], new AbortController().signal)).toEqual([]);
 });
 
-it("publishes each contract's mutation as an operation of its unit", async () => {
+it("publishes each contract's mutation as an operation", async () => {
   const ops = new Operations();
-  await contractStrength([{ path: "src/rules.ts", source: changed, baseSource: base }], new AbortController().signal, ops.forUnit("api"));
-  expect(ops.operations().map(({ method, unit, target, state, result }) => ({ method, unit, target, state, result })))
-    .toEqual([{ method: "mutation", unit: "api", target: "src/rules.ts#total", state: "ended", result: "done" }]);
-});
-
-it("names each model when a second one restated", () => {
-  expect(renderReceipt({ ...emptyReceipt, requestReview: { ...emptyReceipt.requestReview, contractComparison: { scope: "eligible_changed_contracts",
-    status: "completed", contracts: [], runs: [{ status: "completed", restatedBy: "other/restater", comparedBy: "provider/model" }] } } }))
-    .toContain("restatement model: other/restater; comparison model: provider/model");
+  await contractStrength([{ path: "src/rules.ts", source: changed, baseSource: base }], new AbortController().signal, ops);
+  expect(ops.operations().map(({ method, target, state, result }) => ({ method, target, state, result })))
+    .toEqual([{ method: "mutation", target: "src/rules.ts#total", state: "ended", result: "done" }]);
 });

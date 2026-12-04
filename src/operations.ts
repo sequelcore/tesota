@@ -1,15 +1,15 @@
 /**
  * Verification's operations: each proof, project command, test run on the
- * base, mutation, comparison, model run and receipt assembly, recorded by the
+ * base, mutation, model run and receipt assembly, recorded by the
  * code that runs it as it starts and as it ends. Nothing is inferred from
  * timings or output. Operations describe what ran; they never decide a verdict.
  */
-export type OperationMethod = "proof" | "command" | "base_command" | "exercise" | "source_exercise" | "base_control" | "mutation" | "model_main"
+type OperationMethod = "proof" | "command" | "base_command" | "exercise" | "source_exercise" | "base_control" | "mutation" | "model_main"
   | "model_fault" | "model_replay" | "receipt";
 
 /**
  * How an operation ended. A verifier's outcome is its own; `done` ends work
- * that gives an opinion or an assembly, never a verdict; `interrupted` is an
+ * that gives no verdict of its own, such as an assembly; `interrupted` is an
  * end nothing reported; `not_started` was planned and never began.
  */
 export type OperationResult = "passed" | "failed" | "vacuous" | "timed_out" | "cancelled" | "not_started" | "done" | "interrupted";
@@ -17,15 +17,13 @@ export type OperationResult = "passed" | "failed" | "vacuous" | "timed_out" | "c
 /** What one operation is, before it runs. */
 export interface OperationSpec {
   readonly method: OperationMethod;
-  /** The repository folder it runs in, `""` for the folder Tesota runs in. */
-  readonly unit: string;
   /** The exact command launched or the exact file, contract or model it works on. */
   readonly target: string;
   /** The operation it belongs to, such as the model run a planted fault follows. */
   readonly parent?: string;
 }
 
-export interface Operation extends OperationSpec {
+interface Operation extends OperationSpec {
   readonly id: string;
   readonly state: "planned" | "running" | "ended";
   /** Milliseconds on the monotonic clock; absent until it starts. */
@@ -41,15 +39,12 @@ export interface OperationSink {
   plan(spec: OperationSpec): string;
   /** Runs `work` between a start and an end; `resultOf` gives the end from the work's value. A throw ends it as interrupted. */
   run<T>(spec: OperationSpec, work: () => Promise<T>, resultOf: (value: T) => OperationResult, planned?: string): Promise<T>;
-  /** The same sink for work in another repository folder. */
-  forUnit(unit: string): OperationSink;
 }
 
 /** The sink for code that runs with no one watching, such as a tool call. */
 export const noOperations: OperationSink = {
   plan: () => "",
   run: (_spec, work) => work(),
-  forUnit: () => noOperations,
 };
 
 /** What each method ran, as a stopped receipt names it. */
@@ -83,7 +78,7 @@ export class Operations implements OperationSink {
    * and ended with no result of its own, and work planned that never began.
    */
   unfinished(): { readonly interrupted: readonly string[]; readonly notStarted: readonly string[] } {
-    const name = (op: Operation): string => `${ran[op.method].toLowerCase()} ${op.unit === "" ? "" : `${op.unit}: `}${op.target}`;
+    const name = (op: Operation): string => `${ran[op.method].toLowerCase()} ${op.target}`;
     return { interrupted: this.#all.filter((op) => op.state === "running" || op.result === "cancelled" || op.result === "interrupted").map(name),
       notStarted: this.#all.filter((op) => op.state === "planned").map(name) };
   }
@@ -118,13 +113,5 @@ export class Operations implements OperationSink {
       this.end(id, "interrupted");
       throw error;
     }
-  }
-
-  forUnit(unit: string): OperationSink {
-    return {
-      plan: (spec) => this.plan({ ...spec, unit }),
-      run: (spec, work, resultOf, planned) => this.run({ ...spec, unit }, work, resultOf, planned),
-      forUnit: (other) => this.forUnit(other),
-    };
   }
 }

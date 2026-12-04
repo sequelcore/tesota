@@ -23,14 +23,14 @@ tested, and what nothing checked. `tesota verify` is its one command.
 - [Configuration](reference/configuration.md): every file Tesota reads.
 - [Installation](reference/installation.md): versions, platforms, tools, uninstalling.
 - [Checks](reference/checks.md): every rule each check follows.
-- [Receipt v3](receipt-v3.md): the current receipt's format;
-  [v2](receipt-v2.md) remains the historical reference.
+- [Receipt v4](receipt-v4.md): the current receipt's format;
+  [v3](receipt-v3.md) and [v2](receipt-v2.md) are historical.
 - [Proved rules](reference/proved-rules.md): every rule in `formal:check`.
 - [Glossary](reference/glossary.md)
 
 ## Project
 
-[Request checks, source exercise and receipt v3](decisions/2026-11-02-evidence-v3-design.md)
+[Source exercise and receipt v3](decisions/2026-11-02-evidence-v3-design.md)
 records their system design and [decision](decisions/2026-11-02-evidence-v3.md).
 
 [Project checks and shared issue context](decisions/2026-11-01-checks-context-design.md)

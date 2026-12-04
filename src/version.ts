@@ -7,7 +7,7 @@ import manifest from "../package.json" with { type: "json" };
 const ownFolder = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * The engine a receipt names: a released binary's plain version; a build
+ * The Tesota version a receipt names: a released binary's plain version; a build
  * from source, the version plus the commit of `folder`, Tesota's own checkout,
  * and `.dirty` when it has changes, or `+unknown` when Git can't read it.
  */
@@ -20,11 +20,11 @@ async function read(version: string, from: { released: boolean; folder: string }
   return `${version}+${commit.trim()}${typeof changes !== "string" || changes.trim() !== "" ? ".dirty" : ""}`;
 }
 
-/** How long Git may take to name the commit before the engine is `+unknown`, so a stalled Git can't hold up a receipt. */
+/** How long Git may take to name the commit before the version is `+unknown`, so a stalled Git can't hold up a receipt. */
 const lookupLimitMs = 10_000;
 
-export async function engineOf(version: string, from: { released: boolean; folder: string }): Promise<string> {
-  // At the limit the engine is `+unknown`, and the Git still running is stopped with every process it started.
+export async function versionOf(version: string, from: { released: boolean; folder: string }): Promise<string> {
+  // At the limit the version is `+unknown`, and the Git still running is stopped with every process it started.
   const stop = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const unknown = new Promise<string>((resolve) => { timer = setTimeout(() => { stop.abort(); resolve(`${version}+unknown`); }, lookupLimitMs); });
@@ -33,7 +33,7 @@ export async function engineOf(version: string, from: { released: boolean; folde
 
 let named: Promise<string> | undefined;
 
-/** The engine this process names in a receipt, read once, when the first receipt needs it. */
-export function engineName(): Promise<string> {
-  return named ??= engineOf(manifest.version, { released: inBinary, folder: ownFolder });
+/** The Tesota version this process names in a receipt, read once, when the first receipt needs it. */
+export function tesotaVersion(): Promise<string> {
+  return named ??= versionOf(manifest.version, { released: inBinary, folder: ownFolder });
 }

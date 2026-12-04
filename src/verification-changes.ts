@@ -11,7 +11,7 @@ import { addsItems, removalCounts, testWeakens, type Token, type TokenKind } fro
 import { type AnnotationKind, checkScriptWeakens, weakens } from "./verification/weakening-rule.js";
 
 /**
- * A change, against the request's base, to the evidence its result rests on:
+ * A change, against the base, to the evidence its result rests on:
  * a removed or changed `requires` or `ensures`, a `requires` added to a
  * function the base had, and an added `assume`, in LemmaScript source or a
  * Dafny proof, with the line as written, which in a proof includes an
@@ -24,7 +24,7 @@ import { type AnnotationKind, checkScriptWeakens, weakens } from "./verification
  * deleted test file, or an edit to one that may weaken its tests (`testWeakens`), with how it may
  * weaken each test where Tesota reads that from the diff (`tests`, `testEdits`); and a command
  * or selection changed for a package check script the base selected
- * (`checkScriptWeakens`). The operator decides whether it is legitimate.
+ * (`checkScriptWeakens`). The reviewer decides whether it is legitimate.
  */
 export type Weakening =
   | { readonly path: string; readonly kind: "removed_contract" | "added_requires" | "added_assume" | "added_skip";
@@ -423,8 +423,7 @@ function testChange(file: FileChange): Weakening[] {
 }
 
 /**
- * Manifest edits that alter the commands discovery selected at the request's
- * base, including replacing them with `check`; and an edit of the checks a
+ * Manifest edits that alter the commands discovery selected at the base, including replacing them with `check`; and an edit of the checks a
  * project declared at the base (`checksFile`), whose commands are then no
  * longer those the base declared.
  */
@@ -442,8 +441,7 @@ function checkScriptChanges(file: FileChange): Weakening[] {
 }
 
 /**
- * The changes that may weaken the evidence, file by file. Fixed rules, so the
- * agent cannot argue a change out of the list.
+ * The changes that may weaken the evidence, file by file, by fixed rules.
  */
 export async function weakenedEvidence(changes: readonly FileChange[], signal?: AbortSignal): Promise<Weakening[]> {
   return (await Promise.all(changes.map(async (file) => [...await annotationChanges(file, signal), ...testChange(file), ...checkScriptChanges(file)]))).flat();

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checksModel, faultVerdict, modelOutcome, reportedTlcRun, runOutcome, staleness, tlcRun, writtenWithCode } from "../src/verification/model-rule.js";
+import { faultVerdict, modelOutcome, reportedTlcRun, runOutcome, staleness, tlcRun, writtenWithCode } from "../src/verification/model-rule.js";
 
 it("reads TLC's exit status: a pass needs a reachable state, a property violation needs 12 to 14, a parse error is the model's", () => {
   expect(tlcRun(false, false, true, 0, 9)).toBe("passed");
@@ -30,10 +30,7 @@ it("catches a planted fault only by a violation, and sends back a model whose fa
   expect(modelOutcome("not_started", [])).toBe("not_started");
 });
 
-it("checks a touched model unless the session passed the same content, and tells staleness and models written with their code", () => {
-  expect(checksModel(true, false)).toBe(true);
-  expect(checksModel(true, true)).toBe(false);
-  expect(checksModel(false, false)).toBe(false);
+it("tells staleness and models written with their code", () => {
   expect(staleness(false, "passed", true, [false, false])).toBe("current");
   expect(staleness(false, "passed", true, [false, true])).toBe("possibly_stale");
   expect(staleness(false, "passed", false, [false])).toBe("unknown");

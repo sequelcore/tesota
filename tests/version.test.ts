@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { engineOf } from "../src/engine-name.js";
+import { versionOf } from "../src/version.js";
 import { hangingFilter } from "./hanging-git.js";
 
-const scratch = mkdtempSync(join(tmpdir(), "tesota-engine-"));
+const scratch = mkdtempSync(join(tmpdir(), "tesota-version-"));
 // Windows can retain directory handles briefly after the Git/filter processes exit.
 // Bound cleanup retries; persistent failures still fail the suite.
 afterAll(() => { rmSync(scratch, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 }); });
@@ -22,29 +22,29 @@ function checkout(name: string): { folder: string; head: string } {
   return { folder, head: git("rev-parse", "--short=8", "HEAD") };
 }
 
-describe("the engine a receipt names (#639)", () => {
+describe("the version a receipt names (#639)", () => {
   it("names a source run by the commit of Tesota's own checkout", async () => {
     const { folder, head } = checkout("clean");
-    expect(await engineOf("0.1.0-alpha.3", { released: false, folder })).toBe(`0.1.0-alpha.3+${head}`);
+    expect(await versionOf("0.1.0-alpha.3", { released: false, folder })).toBe(`0.1.0-alpha.3+${head}`);
   });
 
   it("marks a checkout with changes as dirty", async () => {
     const { folder, head } = checkout("dirty");
     writeFileSync(join(folder, "a.txt"), "changed\n");
-    expect(await engineOf("0.1.0-alpha.3", { released: false, folder })).toBe(`0.1.0-alpha.3+${head}.dirty`);
+    expect(await versionOf("0.1.0-alpha.3", { released: false, folder })).toBe(`0.1.0-alpha.3+${head}.dirty`);
   });
 
   it("marks a new untracked file dirty even when Git is set to hide them", async () => {
     const { folder, head } = checkout("untracked");
     execFileSync("git", ["config", "status.showUntrackedFiles", "no"], { cwd: folder });
     writeFileSync(join(folder, "new.txt"), "new\n");
-    expect(await engineOf("0.1.0-alpha.3", { released: false, folder })).toBe(`0.1.0-alpha.3+${head}.dirty`);
+    expect(await versionOf("0.1.0-alpha.3", { released: false, folder })).toBe(`0.1.0-alpha.3+${head}.dirty`);
   });
 
   it("says the commit is unknown when it cannot be read", async () => {
     const folder = join(scratch, "not-a-checkout");
     mkdirSync(folder);
-    expect(await engineOf("0.1.0-alpha.3", { released: false, folder })).toBe("0.1.0-alpha.3+unknown");
+    expect(await versionOf("0.1.0-alpha.3", { released: false, folder })).toBe("0.1.0-alpha.3+unknown");
   });
 
   it("says unknown at its limit when Git hangs, and stops that Git with every process it started (#648)", async () => {
@@ -57,7 +57,7 @@ describe("the engine a receipt names (#639)", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       let named: string | undefined;
-      void engineOf("0.1.0-alpha.3", { released: false, folder }).then((engine) => { named = engine; });
+      void versionOf("0.1.0-alpha.3", { released: false, folder }).then((version) => { named = version; });
       for (const begun = performance.now(); started.length === 0 && performance.now() - begun < 20_000;) {
         try { started = existsSync(pids) ? JSON.parse(readFileSync(pids, "utf8")) as number[] : []; } catch { /* still being written */ }
         await new Promise((resolve) => setImmediate(resolve));
@@ -77,6 +77,6 @@ describe("the engine a receipt names (#639)", () => {
 
   it("keeps a released binary's plain version", async () => {
     const { folder } = checkout("released");
-    expect(await engineOf("0.1.0-alpha.3", { released: true, folder })).toBe("0.1.0-alpha.3");
+    expect(await versionOf("0.1.0-alpha.3", { released: true, folder })).toBe("0.1.0-alpha.3");
   });
 });

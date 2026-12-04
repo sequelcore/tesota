@@ -1,3 +1,5 @@
+import { lstat } from "node:fs/promises";
+import { join } from "node:path";
 import { runProcess } from "./process.js";
 
 const outputLimit = 16 * 1024 * 1024;
@@ -49,4 +51,26 @@ export async function git(root: string, args: readonly string[], input?: string,
 export async function headCommit(root: string): Promise<string | null> {
   const commit = (await git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]))?.trim();
   return commit === undefined || commit === "" ? null : commit;
+}
+
+/** Blob IDs without writing objects, refs or the index. Git's quoted stdin paths preserve spaces, newlines and non-ASCII names. */
+export async function pathBlobs(root: string, paths: readonly string[], prefix: string,
+  signal?: AbortSignal): Promise<Map<string, string | null> | undefined> {
+  const blobs = new Map<string, string | null>();
+  const present: string[] = [];
+  for (const path of paths) {
+    try { await lstat(join(root, path)); present.push(path); }
+    catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") return undefined;
+      blobs.set(path, null);
+    }
+  }
+  if (present.length === 0) return blobs;
+  const quoted = present.map((path) => `"${[...prefix + path].map((char) => char === '"' || char === "\\" ? `\${char}`
+    : char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? `\${char.charCodeAt(0).toString(8).padStart(3, "0")}` : char).join("")}"`);
+  const output = await git(root, ["hash-object", "--stdin-paths"], quoted.join("\n") + "\n", signal);
+  const ids = output?.trim().split(/\r?\n/u);
+  if (ids?.length !== present.length) return undefined;
+  for (const [k, path] of present.entries()) blobs.set(path, ids[k] ?? null);
+  return blobs;
 }

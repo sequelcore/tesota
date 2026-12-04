@@ -1,42 +1,9 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`current outside Git receipt > renders plain text > plain 1`] = `
-"Tesota receipt
-Evidence standing: incomplete
-1 review flag · no verification limits
-
-Request context
-No request messages recorded.
-
-Code evidence
-○ Tested   none recorded
-○ Proved   none recorded
-○ Models   none recorded
-
-! Not verified · the change
-  the project has no Git repository, so Tesota cannot tell which files changed
-
-Specification evidence
-
-Request review — model opinion
-Contract comparison: not_run; no eligible changed contract
-Open cases: not_run; request review was not run
-
-Details
-  not verified  the change: the project has no Git repository, so Tesota cannot tell which files changed
-  not listed    the cases the request leaves open: request review was not run
-From the first commit · Tesota 0.1.0
-
-Acceptance remains with the reviewer."
-`;
-
 exports[`current stopped receipt > renders plain text > plain 1`] = `
 "Tesota receipt
 Evidence standing: incomplete
 1 review flag · no verification limits
-
-Request context
-No request messages recorded.
 
 Code evidence
 ○ Tested   none recorded
@@ -48,13 +15,9 @@ Code evidence
 
 Specification evidence
 
-Request review — model opinion
-Contract comparison: not_run; no eligible changed contract
-Open cases: not_run; request review was not run
-
 Details
   not verified  the change: verification was stopped before it finished
-From the first commit · Tesota 0.1.0
+From 000000000000 · Tesota 0.1.0
 
 Acceptance remains with the reviewer."
 `;
@@ -62,11 +25,7 @@ Acceptance remains with the reviewer."
 exports[`current synthetic receipt > renders plain text > plain 1`] = `
 "Tesota receipt
 Evidence standing: incomplete
-No review flags · 2 verification limits · 2 opinions to read
-
-Request context
-Request 1
-Keep amounts below 100 unchanged.
+No review flags · 2 verification limits
 
 Code evidence
 ✓ Tested      bun test · 0:01
@@ -80,25 +39,34 @@ Code evidence
 Specification evidence
   contract      total in src/total.ts: all 1 decided changes to its code fail the proof
 
-Request review — model opinion
-Contract comparison: completed
-Open cases: listed; 1 listed
-◇ ClaimCheck: mismatch reported · total · src/total.ts
-  The contract permits changing amounts below 100.
-◇ 1 open case for you to settle, listed by test/lister
-
 Details
   contract      total in src/total.ts: all 1 decided changes to its code fail the proof
   passed        bun test
   not checked   tests/total.test.ts: Base fails too; no per-test failure report.; added by the change
   not proved    src/total.ts: no proof covers it; the project's commands pass with it
-  model opinion Contract comparison completed
-                restatement model: test/reader; comparison model: test/reviewer
-                total in src/total.ts, restated without the request: assumes None; guarantees Returns a nonnegative amount.
-                total in src/total.ts: the model identified a mismatch: The contract permits changing amounts below 100.
-  model listed  by test/lister, cases the request may leave open, for you to settle; a model's opinion, not a check:
-                total(100): 100 or 90
-From the first commit · Tesota 0.1.0
+From 000000000000 · Tesota 0.1.0
+
+Acceptance remains with the reviewer."
+`;
+
+exports[`current unread checkout receipt > renders plain text > plain 1`] = `
+"Tesota receipt
+Evidence standing: incomplete
+1 review flag · no verification limits
+
+Code evidence
+○ Tested   none recorded
+○ Proved   none recorded
+○ Models   none recorded
+
+! Not verified · the change
+  Git could not read what differs from the base
+
+Specification evidence
+
+Details
+  not verified  the change: Git could not read what differs from the base
+From 000000000000 · Tesota 0.1.0
 
 Acceptance remains with the reviewer."
 `;

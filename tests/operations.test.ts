@@ -7,23 +7,23 @@ function tracker(): { ops: Operations; advance: (ms: number) => void } {
   return { ops: new Operations(() => now), advance: (ms) => { now += ms; } };
 }
 
-const command = { method: "command", unit: "", target: "bun test tests/rule.test.ts" } as const;
+const command = { method: "command", target: "bun test tests/rule.test.ts" } as const;
 
 it("records a start and an end with a stable id, a monotonic start and the duration", () => {
   const { ops, advance } = tracker();
   const id = ops.start(command);
   advance(19_000);
-  expect(ops.operations()).toMatchObject([{ id, method: "command", unit: "", state: "running", target: "bun test tests/rule.test.ts", startedAt: 1_000 }]);
+  expect(ops.operations()).toMatchObject([{ id, method: "command", state: "running", target: "bun test tests/rule.test.ts", startedAt: 1_000 }]);
   ops.end(id, "passed");
   expect(ops.operations()).toMatchObject([{ id, state: "ended", startedAt: 1_000, endedAt: 20_000, durationMs: 19_000, result: "passed" }]);
 });
 
 it("runs work between the boundaries and ends with the result the work gives", async () => {
   const { ops, advance } = tracker();
-  const value = await ops.forUnit("api").run({ method: "proof", unit: "ignored", target: "src/a.ts" }, async () => { advance(5); return "failed"; },
+  const value = await ops.run({ method: "proof", target: "src/a.ts" }, async () => { advance(5); return "failed"; },
     (outcome) => outcome === "failed" ? "failed" : "passed");
   expect(value).toBe("failed");
-  expect(ops.operations()).toMatchObject([{ unit: "api", result: "failed", durationMs: 5 }]);
+  expect(ops.operations()).toMatchObject([{ result: "failed", durationMs: 5 }]);
 });
 
 it("ends an operation whose work throws as interrupted, never passed", async () => {
@@ -43,17 +43,16 @@ it("starts a planned operation under its own id", () => {
 
 it("names what a stop cut short: work running or ended without its own result, and work planned that never began", () => {
   const { ops, advance } = tracker();
-  ops.end(ops.start({ method: "command", unit: "", target: "lint" }), "passed");
-  const test = ops.start({ method: "command", unit: "api", target: "test" });
+  ops.end(ops.start({ method: "command", target: "lint" }), "passed");
+  const test = ops.start({ method: "command", target: "test" });
   advance(10);
   ops.end(test, "cancelled");
-  ops.start({ method: "proof", unit: "", target: "src/a.ts" });
-  ops.plan({ method: "exercise", unit: "", target: "tests/a.test.ts" });
-  expect(ops.unfinished()).toEqual({ interrupted: ["project check api: test", "proof src/a.ts"], notStarted: ["base run with the test tests/a.test.ts"] });
+  ops.start({ method: "proof", target: "src/a.ts" });
+  ops.plan({ method: "exercise", target: "tests/a.test.ts" });
+  expect(ops.unfinished()).toEqual({ interrupted: ["project check test", "proof src/a.ts"], notStarted: ["base run with the test tests/a.test.ts"] });
 });
 
 it("gives work through the empty sink without recording anything", async () => {
   expect(await noOperations.run(command, () => Promise.resolve(3), () => "passed")).toBe(3);
   expect(noOperations.plan(command)).toBe("");
-  expect(noOperations.forUnit("x")).toBe(noOperations);
 });

@@ -238,7 +238,7 @@ it("does not catch a deadlock-only fault; retries and reports it as too weak (#7
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal, ops);
   expect(check.faults[0]?.verdict).toBe("passes");
   expect(check.evidence.outcome).toBe("failed");
-  const finding = modelFinding({ ...check, verdict: "send_back" });
+  const finding = modelFinding({ ...check, verdict: "failed" });
   expect(finding.more.join("\n")).toContain("fault models/Fault.cfg deadlocked without breaking Safety");
   expect(finding.more.join("\n")).toContain("checked again without the deadlock check, declared properties hold: too weak for this fault");
   expect(ops.operations().filter(op => op.target.includes("-deadlock"))).toHaveLength(1);
@@ -250,7 +250,7 @@ it("catches a declared invariant on the deadlock retry (#762)", async () => {
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(check.faults[0]?.deadlockRetry).toBe("violated");
   expect(check.faults[0]?.verdict).toBe("caught");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("a declared property broke: caught");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("a declared property broke: caught");
 }, 120_000);
 
 it("leaves a deadlock retry that errors as not checked, not caught or too weak (#762)", async () => {
@@ -258,7 +258,7 @@ it("leaves a deadlock retry that errors as not checked, not caught or too weak (
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(check.faults[0]).toMatchObject({ deadlockRetry: "malformed" });
   expect(check.faults[0]?.verdict).toBe("unrun");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("malformed: not checked");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("malformed: not checked");
 }, 120_000);
 
 it("leaves a stopped deadlock retry as not checked (#762)", async () => {
@@ -276,7 +276,7 @@ it("leaves a stopped deadlock retry as not checked (#762)", async () => {
   const check = await checkModel(root, "models/Deadlock.tla", [], controller.signal, ops);
   expect(check.faults[0]?.deadlockRetry).toBe("cancelled");
   expect(check.faults[0]?.verdict).toBe("unrun");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("cancelled: not checked");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("cancelled: not checked");
 }, 120_000);
 
 it("keeps a main-configuration deadlock a failure with its trace, never retrying it (#762)", async () => {
@@ -290,7 +290,7 @@ it("keeps a main-configuration deadlock a failure with its trace, never retrying
   expect(check.run).toBe("deadlocked");
   expect(check.evidence.outcome).toBe("failed");
   expect(check.counterexample?.violation).toContain("Deadlock reached");
-  expect(modelFinding({ ...check, verdict: "send_back" })).toMatchObject({ label: "Model fails", failed: true });
+  expect(modelFinding({ ...check, verdict: "failed" })).toMatchObject({ label: "Model fails", failed: true });
   expect(ops.operations().some(op => op.target.includes("-deadlock"))).toBe(false);
 }, 120_000);
 
@@ -305,7 +305,7 @@ it("fails a main assumption but never credits it as catching a fault (#762)", as
   write(root, { "models/Deadlock.cfg": "INIT Init\nNEXT Next\nCONSTANT Locked = FALSE\n" });
   const main = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(main.run).toBe("assumption_failed");
-  expect(modelFinding({ ...main, verdict: "send_back" })).toMatchObject({ label: "Model fails", failed: true });
+  expect(modelFinding({ ...main, verdict: "failed" })).toMatchObject({ label: "Model fails", failed: true });
 }, 120_000);
 
 it.each(["configuration property", "Assert"])("catches a %s on the deadlock retry (#762)", async kind => {
@@ -323,7 +323,7 @@ it.each(["configuration property", "Assert"])("catches a %s on the deadlock retr
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(check.faults[0]?.deadlockRetry).toBe("violated");
   expect(check.faults[0]?.verdict).toBe("caught");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("a declared property broke: caught");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("a declared property broke: caught");
 }, 120_000);
 
 it("says in a Quint receipt that deadlock is not checked, and in a TLA+ receipt does not", async () => {

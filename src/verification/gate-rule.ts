@@ -1,43 +1,33 @@
 import type { ProofOutcome } from "./proof-outcome-rule.js";
 
 /**
- * What the gate does with one changed file's proof when a run is about to
- * settle: a `failed` or `vacuous` proof goes back to the agent, which can fix
- * the code or the proof, unless its `failure` is one the gate already sent
- * back for that file in this request (`sent`): a correction that made no
- * progress, even one that alternates between failures, which the gate
- * reports instead of sending back again. A proof that could not run, ran past
- * its limit or was stopped is the operator's to resolve, never the agent's.
+ * How a proof, command or model check counts toward the receipt, from how it
+ * ended (`outcome`): `passed` when it held; `failed` when it ran and showed
+ * the change wrong, or verified nothing (`vacuous`); `not_run` when it could
+ * not start, ran past its limit or was stopped, so it shows nothing about the
+ * change; `preexisting` for a command whose failure the base already had.
  */
-export type GateVerdict = "proved" | "send_back" | "no_progress" | "operator";
+export type GateVerdict = "passed" | "failed" | "not_run" | "preexisting";
 
-//@ ensures \result === "proved" <==> outcome === "passed"
-//@ ensures \result === "send_back" <==> (outcome === "failed" || outcome === "vacuous") && !exists(k: nat, k < sent.length && sent[k] === failure)
-//@ ensures \result === "no_progress" <==> (outcome === "failed" || outcome === "vacuous") && exists(k: nat, k < sent.length && sent[k] === failure)
-//@ ensures \result === "operator" <==> (outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled")
-export function gateVerdict(outcome: ProofOutcome, failure: string, sent: readonly string[]): GateVerdict {
-  if (outcome === "passed") return "proved";
-  if (outcome !== "failed" && outcome !== "vacuous") return "operator";
-  let k = 0;
-  while (k < sent.length) {
-    //@ invariant 0 <= k && k <= sent.length
-    //@ invariant forall(j: nat, j < k ==> sent[j] !== failure)
-    if (sent[k] === failure) return "no_progress";
-    k = k + 1;
-  }
-  return "send_back";
+//@ ensures \result === "passed" <==> outcome === "passed"
+//@ ensures \result === "failed" <==> (outcome === "failed" || outcome === "vacuous")
+//@ ensures \result === "not_run" <==> (outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled")
+export function gateVerdict(outcome: ProofOutcome): GateVerdict {
+  if (outcome === "passed") return "passed";
+  if (outcome === "failed" || outcome === "vacuous") return "failed";
+  return "not_run";
 }
 
 /**
- * What the gate does with one of the project's commands: a failure
- * the base already had (`checkOrigin`) is the operator's, never sent back to
- * the agent; any other is judged as a proof is (`gateVerdict`).
+ * How one of the project's commands counts: a failure the base already had
+ * (`checkOrigin`) is `preexisting`; any other is judged as a proof is
+ * (`gateVerdict`).
  */
-//@ ensures \result === "proved" <==> outcome === "passed"
-//@ ensures \result === "send_back" <==> !(preexisting && outcome === "failed") && (outcome === "failed" || outcome === "vacuous") && !exists(k: nat, k < sent.length && sent[k] === failure)
-//@ ensures \result === "no_progress" <==> !(preexisting && outcome === "failed") && (outcome === "failed" || outcome === "vacuous") && exists(k: nat, k < sent.length && sent[k] === failure)
-//@ ensures \result === "operator" <==> (preexisting && outcome === "failed") || outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled"
-export function commandVerdict(outcome: ProofOutcome, failure: string, sent: readonly string[], preexisting: boolean): GateVerdict {
-  if (preexisting && outcome === "failed") return "operator";
-  return gateVerdict(outcome, failure, sent);
+//@ ensures \result === "passed" <==> outcome === "passed"
+//@ ensures \result === "failed" <==> !(preexisting && outcome === "failed") && (outcome === "failed" || outcome === "vacuous")
+//@ ensures \result === "not_run" <==> (outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled")
+//@ ensures \result === "preexisting" <==> (preexisting && outcome === "failed")
+export function commandVerdict(outcome: ProofOutcome, preexisting: boolean): GateVerdict {
+  if (preexisting && outcome === "failed") return "preexisting";
+  return gateVerdict(outcome);
 }

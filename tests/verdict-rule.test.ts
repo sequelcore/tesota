@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { decisions, methodStanding, runStanding, verdictTone } from "../src/verification/verdict-rule.js";
 
-it("counts only what the checks established, never a model's opinion", () => {
+it("counts only the findings that decide", () => {
   expect(decisions([])).toBe(0);
-  expect(decisions(["holds", "gap", "opinion", "opinion"])).toBe(0);
-  expect(decisions(["decide", "opinion", "decide", "gap"])).toBe(2);
+  expect(decisions(["holds", "gap", "gap"])).toBe(0);
+  expect(decisions(["decide", "holds", "decide", "gap"])).toBe(2);
 });
 
-it("colors a verdict green only when nothing needs the operator and nothing is a gap, red only when a check failed", () => {
+it("colors a verdict green only when nothing needs the reviewer and nothing is a gap, red only when a check failed", () => {
   expect(verdictTone(0, false, 0)).toBe("success");
   expect(verdictTone(0, false, 1)).toBe("warning");
   expect(verdictTone(2, false, 0)).toBe("warning");

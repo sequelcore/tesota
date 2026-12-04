@@ -66,12 +66,11 @@ it("leaves a receipt verifying nothing, with what the checkout holds, when stopp
   const root = project();
   writeFileSync(join(root, "src", "rule.ts"), contract.replace("return 0;", "return 1;"));
   const receipt = await settle(root, head(root), stopped());
-  expect(receipt).toMatchObject({ version: 3, repository: true, base: head(root),
-    engine: expect.stringMatching(new RegExp(String.raw`^${version.replaceAll(".", "\\.")}\+(?:[0-9a-f]{7,40}(?:\.dirty)?|unknown)$`, "u")),
+  expect(receipt).toMatchObject({ version: 4, base: head(root),
+    tesotaVersion: expect.stringMatching(new RegExp(String.raw`^${version.replaceAll(".", "\\.")}\+(?:[0-9a-f]{7,40}(?:\.dirty)?|unknown)$`, "u")),
     stopped: "verification was stopped before it finished; no later check ran",
     changed: [{ path: "src/rule.ts", blob: blobOf(root, "src/rule.ts") }],
     codeEvidence: { proofs: [], tests: [], exercises: [], unverified: [], uncovered: [] }, specificationEvidence: { contracts: [], weakened: [] } });
-  expect(receipt.requestReview.contractComparison.runs[0]).toBeUndefined();
   expect(Date.parse(receipt.settledAt)).toBeGreaterThanOrEqual(Date.parse(receipt.startedAt));
   expect(receiptStanding(receipt)).toBe("incomplete");
 });

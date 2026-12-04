@@ -29,7 +29,7 @@ it.each([
   });
   write(root, { "value.js": "2\n", "input.json": "2\n" });
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.tests).toMatchObject([{ command: "bun run check", verdict: outcome === "passed" ? "proved" : "operator",
+  expect(receipt.codeEvidence.tests).toMatchObject([{ command: "bun run check", verdict: outcome === "passed" ? "passed" : "not_run",
     evidence: { outcome, files: ["input.json", "value.js"] } }]);
   if (outcome === "not_started") {
     expect(receipt.codeEvidence.tests[0]?.evidence.output).toContain("stale");
@@ -86,13 +86,13 @@ it("records failing tests, and names them when the project writes a test report"
   const plain = testedProject();
   write(plain, { "test/negative.test.mjs": priceTest(-1, 0) });
   expect(facts(await settle(plain))).toBe([
-    "  NOT passed    bun run test: it fails; not repaired before the receipt",
+    "  NOT passed    bun run test: it fails",
     "  changed lines tests +4 -0"].join("\n"));
   const reported = testedProject(junit);
   write(reported, { "test/a.test.mjs": priceTest(-1, 0, "a") });
   const receipt = await settle(reported);
   expect(receipt.codeEvidence.tests.map(({ failingTests }) => failingTests)).toEqual([["test > a"]]);
-  expect(facts(receipt)).toContain("  NOT passed    bun run test: it fails; not repaired before the receipt: test > a");
+  expect(facts(receipt)).toContain("  NOT passed    bun run test: it fails: test > a");
 }, 60_000);
 
 it("counts a new test as exercising the change when its tests newly fail on a base that fails anyway", async () => {
@@ -106,21 +106,21 @@ it("says a test report would tell, when the base fails with and without a new te
     "added by the change");
 }, 60_000);
 
-it("leaves a failure the base already had to the operator, when the test reports show the same tests failing there", async () => {
+it("records a failure the base already had as preexisting, when the test reports show the same tests failing there", async () => {
   const receipt = await changeOverFailingBase(junit, { "test/two.test.mjs": priceTest(2, 2, "two") });
   expect(facts(receipt)).toContain("  failed before bun run test: these tests fail on the base too: test > legacy");
-  expect(receipt.codeEvidence.tests[0]).toMatchObject({ verdict: "operator", origin: { cause: "preexisting" } });
+  expect(receipt.codeEvidence.tests[0]).toMatchObject({ verdict: "preexisting", origin: { cause: "preexisting" } });
 }, 60_000);
 
 it("records a failure the change adds to a base that fails anyway", async () => {
   const receipt = await changeOverFailingBase(junit, { "test/two.test.mjs": priceTest(-2, 0, "two") });
-  expect(receipt.codeEvidence.tests[0]).toMatchObject({ verdict: "send_back", failingTests: ["test > legacy", "test > two"],
+  expect(receipt.codeEvidence.tests[0]).toMatchObject({ verdict: "failed", failingTests: ["test > legacy", "test > two"],
     origin: { cause: "introduced", reason: "these tests fail only with the change: test > two" } });
 }, 60_000);
 
 it("never counts a failure as the base's when no test report shows which tests fail, and says why", async () => {
   const receipt = await changeOverFailingBase("node --test", { "test/two.test.mjs": priceTest(2, 2, "two") });
-  expect(facts(receipt)).toContain("  NOT passed    bun run test: it fails; not repaired before the receipt; " +
+  expect(facts(receipt)).toContain("  NOT passed    bun run test: it fails; " +
     "it fails on the base too, and no test report says which tests fail");
   expect(receipt.codeEvidence.tests[0]?.origin?.cause).toBe("unknown");
 }, 60_000);

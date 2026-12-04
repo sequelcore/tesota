@@ -68,11 +68,10 @@ it("counts the change's lines by category as git diff --numstat does, untracked 
   expect(git(root, "diff", "--numstat", base, "--", "src/price.ts").trim()).toBe("2\t1\tsrc/price.ts");
 });
 
-it("counts only the files it is given, and every line of each before the first commit", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-lines-"));
-  git(root, "init", "-q");
+it("counts only the files it is given, and every line of an untracked one", async () => {
+  const { root, base } = repository({ "kept.txt": "k\n" });
   write(root, { "src/a.ts": "a\nb\n", "notes.md": "x\n" });
-  expect(await changeLines(root, null, ["src/a.ts"])).toEqual({
+  expect(await changeLines(root, base, ["src/a.ts"])).toEqual({
     implementation: { added: 2, removed: 0 }, tests: { added: 0, removed: 0 }, other: { added: 0, removed: 0 }, binary: [], generated: [] });
 });
 

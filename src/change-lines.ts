@@ -11,7 +11,7 @@ export interface LineCount {
 }
 
 /**
- * A request's change in lines by where they are: each category's text
+ * A change in lines by where they are: each category's text
  * lines; apart, the files Git counts no lines for, such as images
  * (`binary`); and the files the repository marks as generated, whatever
  * category they count in (`generated`). A summary of the diff, never a
@@ -77,19 +77,19 @@ async function untrackedLines(path: string): Promise<LineCount | "binary" | "gon
 }
 
 /**
- * The lines of `changed`, the files a request changed relative to `root`,
- * by category (`changeCategory`): as `git diff --numstat` counts them against
- * `base`; an untracked file, or any file before the first commit, counted as
- * added whole; a file Git calls binary, or an untracked one with a NUL byte,
- * goes to `binary`. A changed file Git finds no different from the base,
- * such as one the request restored, counts nothing. `unreadable` when Git
+ * The lines of `changed`, the files that differ from `base` relative to
+ * `root`, by category (`changeCategory`): as `git diff --numstat` counts them
+ * against `base`; an untracked file counted as added whole; a file Git calls
+ * binary, or an untracked one with a NUL byte, goes to `binary`. A changed
+ * file Git finds no different from the base, such as one restored, counts
+ * nothing. `unreadable` when Git
  * cannot show the change or a file cannot be read, or `signal` stopped Git.
  */
-export async function changeLines(root: string, base: string | null, changed: readonly string[],
+export async function changeLines(root: string, base: string, changed: readonly string[],
   signal?: AbortSignal): Promise<ChangeLines | "unreadable"> {
-  const numstat = base === null ? "" : await gitOutput(root, ["-c", "core.quotePath=false", "diff", "--numstat", "-z", "--no-renames",
+  const numstat = await gitOutput(root, ["-c", "core.quotePath=false", "diff", "--numstat", "-z", "--no-renames",
     "--no-ext-diff", "--no-textconv", "--relative", base], undefined, signal);
-  const untracked = base === null ? "" : await gitOutput(root, ["ls-files", "--others", "--exclude-standard", "-z"], undefined, signal);
+  const untracked = await gitOutput(root, ["ls-files", "--others", "--exclude-standard", "-z"], undefined, signal);
   if (numstat === undefined || numstat === "too_large" || untracked === undefined || untracked === "too_large") return "unreadable";
   const counted = numstatRecords(numstat);
   const fresh = new Set(untracked.split("\0"));
@@ -101,9 +101,9 @@ export async function changeLines(root: string, base: string | null, changed: re
   for (const path of wanted) {
     let count = counted.get(path);
     if (count === undefined) {
-      // Before the first commit every file is new; after it, one Git lists in neither is as the base has it, when the
-      // base has it: a new file the request then ignored is in neither, and still counts whole.
-      if (base !== null && !fresh.has(path) && (await gitOutput(root, ["cat-file", "-t", `${base}:./${path}`], undefined, signal))?.trim() === "blob") continue;
+      // A file Git lists in neither is as the base has it, when the base has it: a new file that is
+      // ignored is in neither, and still counts whole.
+      if (!fresh.has(path) && (await gitOutput(root, ["cat-file", "-t", `${base}:./${path}`], undefined, signal))?.trim() === "blob") continue;
       const read = await untrackedLines(join(root, path));
       if (read === "unreadable") return "unreadable";
       if (read === "gone") continue;

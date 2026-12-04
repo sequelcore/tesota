@@ -12,7 +12,7 @@ import { statementResult } from "./verification/verdict-rule.js";
 
 /**
  * `tesota verify --base <rev>`: the receipt for the checkout as it stands
- * against `<rev>`, without an agent (`settleDiff`); project checks run only
+ * against `<rev>` (`settleDiff`); project checks run only
  * as `.tesota/checks.json` declares them at the base.
  */
 

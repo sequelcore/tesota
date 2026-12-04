@@ -76,7 +76,7 @@ function reportedFunctions(module: Record<string, unknown>): unknown[] {
 }
 
 /** Inspect the actual project file without writing any output beside it. */
-export async function fileInfo(root: string, path: string, signal: AbortSignal): Promise<ProofInfo> {
+async function fileInfo(root: string, path: string, signal: AbortSignal): Promise<ProofInfo> {
   try {
     const raw = await infoJson(root, path, false, signal);
     if (!object(raw) || !Array.isArray(raw["functions"]) || !Array.isArray(raw["externs"])) throw new Error("Invalid LemmaScript extraction metadata");
@@ -192,7 +192,7 @@ function run(executable: string, args: readonly string[], cwd: string, signal: A
  * extension loads, so Tesota opens even where LemmaScript is missing; in a
  * binary, which embeds LemmaScript, the binary's own `__lsc` command.
  */
-export function lscCommand(): { executable: string; args: readonly string[] } {
+function lscCommand(): { executable: string; args: readonly string[] } {
   if (inBinary) return { executable: process.execPath, args: ["__lsc"] };
   const require = createRequire(import.meta.url);
   return { executable: process.execPath, args: [join(dirname(require.resolve("lemmascript/package.json")), "tools", "dist", "lsc.js")] };
@@ -204,7 +204,7 @@ function lsc(args: readonly string[], cwd: string, signal: AbortSignal): Promise
 }
 
 /** Whether Dafny answers on this computer, which every LemmaScript proof needs. */
-export async function dafnyInstalled(signal: AbortSignal): Promise<boolean> {
+async function dafnyInstalled(signal: AbortSignal): Promise<boolean> {
   return (await run("dafny", ["--version"], tmpdir(), signal)).exitCode === 0;
 }
 

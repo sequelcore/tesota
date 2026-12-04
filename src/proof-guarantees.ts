@@ -2,14 +2,11 @@ import type { ts as TypeScript } from "ts-morph";
 import { noOperations, type OperationSink } from "./operations.js";
 import { type MutationResult, mutateContract } from "./proof-mutation.js";
 import { typescript } from "./typescript-source.js";
-import { reviewStatus } from "./verification/verdict-rule.js";
 import { type ProofInfo, sourceInfo } from "./verification/lemmascript-verifier.js";
 
 /**
- * How strong the contracts a request added or changed are, once they proved:
+ * How strong the contracts a change added or changed are, once they proved:
  * proof-based mutation shows what behavior each contract fails to rule out.
- * The receipt keeps a place for a model's comparison with the request
- * (ClaimCheck), which Tesota does not run.
  */
 
 /** A LemmaScript contract: its annotations and the function they govern. */
@@ -124,7 +121,7 @@ export async function changedContracts(path: string, source: string, baseSource:
   return (await contracts(path, source, info, signal)).filter((item) => before.get(item.name) !== contractLines(item).join("\n"));
 }
 
-/** One contract the request added or changed, in a file that proved, with what mutation found. */
+/** One contract the change added or changed, in a file that proved, with what mutation found. */
 export interface ContractStrength {
   readonly path: string;
   readonly name: string;
@@ -133,86 +130,17 @@ export interface ContractStrength {
   readonly mutation: MutationResult;
  }
 
-/** A model's judgment of one contract against the request. */
-export interface Comparison {
-  readonly verdict: "no_mismatch_identified" | "partial_match" | "mismatch" | "suspected_vacuity";
-  readonly explanation: string;
-}
-
-/** What a contract says in plain words, by a model that never saw the request. */
-export interface Restatement {
-  readonly preconditions: string;
-  readonly postcondition: string;
-}
-
-/**
- * One comparison of contracts with the request, with the models that
- * restated and compared them as `provider/id`. Tesota calls no model, so its
- * own comparisons are disabled; the receipt format keeps the fields.
- */
-export interface ClaimCheckRun {
-  readonly status: "completed" | "partial" | "not_run" | "disabled";
-  readonly reason?: string;
-  readonly restatedBy?: string;
-  readonly comparedBy?: string;
-  readonly folder?: string;
-  readonly failedStage?: "restatement" | "comparison";
-}
-
-/** A model's reading of one checked contract, separate from mechanical strength. */
-export interface ContractReview {
-  readonly folder: string;
-  readonly path: string;
-  readonly name: string;
-  readonly text: string;
-  readonly restatement?: Restatement;
-  readonly assessment?: Pick<Comparison, "verdict" | "explanation">;
-}
-
-export interface ContractComparison {
-  readonly scope: "eligible_changed_contracts";
-  readonly status: "completed" | "partial" | "not_run" | "disabled";
-  readonly reason?: string;
-  readonly contracts: readonly ContractReview[];
-  readonly runs: readonly ClaimCheckRun[];
-}
-
-/** Omit units with no eligible contracts; preserve every attempted unit and its explicit failure reason. */
-export function combineComparisons(comparisons: readonly ContractComparison[]): ContractComparison {
-  const eligible = comparisons.filter((comparison) => comparison.reason !== "no eligible changed contract");
-  const reasons = eligible.flatMap(({ reason }) => reason === undefined ? [] : [reason]);
-  return { scope: "eligible_changed_contracts", status: reviewStatus(eligible.length,
-    eligible.filter(({ status }) => status === "completed").length, eligible.filter(({ status }) => status === "partial").length,
-    eligible.filter(({ status }) => status === "disabled").length),
-  ...eligible.length === 0 ? { reason: "no eligible changed contract" } : reasons.length === 0 ? {} : { reason: reasons.join("; ") },
-  contracts: eligible.flatMap(({ contracts }) => contracts), runs: eligible.flatMap(({ runs }) => runs) };
-}
-
-/** What the receipt records for a comparison with the request: Tesota calls no model, so none runs. */
-const disabledComparison = { status: "disabled", reason: "tesota verify calls no model" } as const satisfies ClaimCheckRun;
-
-/**
- * Mutation for each contract a proved file's content added or changed
- * against its base, and the comparison with the request, disabled; no
- * comparison is recorded when there is no such contract.
- */
+/** Mutation for each contract a proved file's content added or changed against its base. */
 export async function contractStrength(
   files: readonly { readonly path: string; readonly source: string; readonly baseSource: string | undefined; readonly proofInfo?: ProofInfo }[],
-  signal: AbortSignal, ops: OperationSink = noOperations):
-  Promise<{ readonly contracts: readonly ContractStrength[]; readonly contractComparison: ContractComparison }> {
+  signal: AbortSignal, ops: OperationSink = noOperations): Promise<ContractStrength[]> {
   const items = (await Promise.all(files.map(async ({ path, source, baseSource, proofInfo }) =>
     (await changedContracts(path, source, baseSource, proofInfo, signal)).map((contract) => ({ contract, source }))))).flat();
-  if (items.length === 0) return { contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } };
   const mutations: MutationResult[] = [];
   for (const { contract, source } of items) {
-    mutations.push(await ops.run({ method: "mutation", unit: "", target: `${contract.path}#${contract.name}` },
+    mutations.push(await ops.run({ method: "mutation", target: `${contract.path}#${contract.name}` },
       () => mutateContract(contract, source, signal), () => "done"));
   }
-  return {
-    contracts: items.map(({ contract }, index) => ({ path: contract.path, name: contract.name, lines: contractLines(contract),
-      mutation: mutations[index] ?? { rejected: 0, survived: [], inconclusive: 0, equivalent: 0 } })),
-    contractComparison: { scope: "eligible_changed_contracts", status: disabledComparison.status, reason: disabledComparison.reason,
-      runs: [{ ...disabledComparison, folder: "" }],
-      contracts: items.map(({ contract }) => ({ folder: "", path: contract.path, name: contract.name, text: contract.text })) },
-  };
+  return items.map(({ contract }, index) => ({ path: contract.path, name: contract.name, lines: contractLines(contract),
+    mutation: mutations[index] ?? { rejected: 0, survived: [], inconclusive: 0, equivalent: 0 } }));
 }
