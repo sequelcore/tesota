@@ -30,51 +30,9 @@ jobs:
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
       - run: dafny --version
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run vendor
       - run: bun --no-env-file run typecheck
       - run: bun --no-env-file run test
       - run: bun --no-env-file run lint
-  engine:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-        shard: [1, 2]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 13 || 9 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: package.json
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-      - run: dafny --version
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run vendor
-      - run: bun --no-env-file run --cwd packages/core typecheck
-        if: matrix.shard == 1
-      # Each runner takes half the files, which it runs as parallel shards with a home of their own (scripts/tests.ts).
-      - run: bun --no-env-file run --cwd packages/core test --shard=${{ matrix.shard }}/2
-      # Measured against the commit the change is made on: a pull request's base, the merge queue's, or the push's
-      # previous commit; a tag has none, so its parent. The shallow checkout fetches it.
-      - name: budget
-        if: matrix.shard == 1
-        shell: bash
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-        run: |
-          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
-            git fetch --no-tags --deepen=1 origin && BASE=$(git rev-parse HEAD~1)
-          else
-            git fetch --no-tags --depth=1 origin "$BASE"
-          fi
-          bun --no-env-file run --cwd packages/core budget --base "$BASE"
-      - run: bun packages/core/src/main.ts --version
-        if: matrix.shard == 1
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -90,32 +48,13 @@ jobs:
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
       - run: dafny --version
       - run: bun install --frozen-lockfile --ignore-scripts
-      # The unchanged script owns the complete list, including the engine rules.
+      # The script owns the complete list of proved rules.
       - run: bun --no-env-file run formal:check
-  # Linux with musl, as Alpine has it: the engine's sessions and their lock, and the command starting in its sh
-  # without bash. JavaScript
-  # actions do not run in an Alpine container, so the checkout runs on the runner and the checks in Bun's Alpine image.
-  musl:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Sessions and the command on Alpine
-        run: |
-          bun_version=$(node -p "require('./package.json').packageManager.split('@')[1]")
-          docker run --rm -v "$PWD:/tesota" -w /tesota "oven/bun:${bun_version}-alpine" sh -euc '
-            apk add --no-cache git
-            if command -v bash; then echo "bash is installed; the job must run without it" >&2; exit 1; fi
-            bun install --frozen-lockfile --ignore-scripts
-            bun run vendor
-            cd packages/core
-            bun run test tests/session.test.ts tests/tools.test.ts
-            bun src/main.ts --version'
   gate:
     name: CI gate
     if: always()
     # Every other job in this workflow belongs here: one left out would not block a merge.
-    needs: [root, engine, proofs, musl]
+    needs: [root, proofs]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

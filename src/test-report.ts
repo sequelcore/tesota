@@ -19,8 +19,7 @@ export interface TestResults {
   readonly assertionFailures?: ReadonlySet<string>;
 }
 
-/** Reports a check may name, and how large one may be. */
-export const MAX_CHECK_REPORTS = 10;
+/** How large a report may be. */
 const reportLimit = 16 * 1024 * 1024;
 const pathLimit = 500;
 

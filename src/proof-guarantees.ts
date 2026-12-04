@@ -1,6 +1,5 @@
 import type { ts as TypeScript } from "ts-morph";
 import { noOperations, type OperationSink } from "./operations.js";
-import type { ClaimCheck, Comparison, Restatement } from "./pi-claimcheck.js";
 import { type MutationResult, mutateContract } from "./proof-mutation.js";
 import { typescript } from "./typescript-source.js";
 import { reviewStatus } from "./verification/verdict-rule.js";
@@ -8,8 +7,9 @@ import { type ProofInfo, sourceInfo } from "./verification/lemmascript-verifier.
 
 /**
  * How strong the contracts a request added or changed are, once they proved:
- * proof-based mutation shows what behavior each contract fails to rule out,
- * and ClaimCheck has a model compare each with the operator's request.
+ * proof-based mutation shows what behavior each contract fails to rule out.
+ * The receipt keeps a place for a model's comparison with the request
+ * (ClaimCheck), which Tesota does not run.
  */
 
 /** A LemmaScript contract: its annotations and the function they govern. */
@@ -124,7 +124,7 @@ export async function changedContracts(path: string, source: string, baseSource:
   return (await contracts(path, source, info, signal)).filter((item) => before.get(item.name) !== contractLines(item).join("\n"));
 }
 
-/** One contract the request added or changed, in a file that proved, with what mutation and ClaimCheck found. */
+/** One contract the request added or changed, in a file that proved, with what mutation found. */
 export interface ContractStrength {
   readonly path: string;
   readonly name: string;
@@ -132,6 +132,32 @@ export interface ContractStrength {
   readonly lines: readonly string[];
   readonly mutation: MutationResult;
  }
+
+/** A model's judgment of one contract against the request. */
+export interface Comparison {
+  readonly verdict: "no_mismatch_identified" | "partial_match" | "mismatch" | "suspected_vacuity";
+  readonly explanation: string;
+}
+
+/** What a contract says in plain words, by a model that never saw the request. */
+export interface Restatement {
+  readonly preconditions: string;
+  readonly postcondition: string;
+}
+
+/**
+ * One comparison of contracts with the request, with the models that
+ * restated and compared them as `provider/id`. Tesota calls no model, so its
+ * own comparisons are disabled; the receipt format keeps the fields.
+ */
+export interface ClaimCheckRun {
+  readonly status: "completed" | "partial" | "not_run" | "disabled";
+  readonly reason?: string;
+  readonly restatedBy?: string;
+  readonly comparedBy?: string;
+  readonly folder?: string;
+  readonly failedStage?: "restatement" | "comparison";
+}
 
 /** A model's reading of one checked contract, separate from mechanical strength. */
 export interface ContractReview {
@@ -142,8 +168,6 @@ export interface ContractReview {
   readonly restatement?: Restatement;
   readonly assessment?: Pick<Comparison, "verdict" | "explanation">;
 }
-
-export type ClaimCheckRun = Omit<ClaimCheck, "judgments" | "restatements">;
 
 export interface ContractComparison {
   readonly scope: "eligible_changed_contracts";
@@ -164,38 +188,31 @@ export function combineComparisons(comparisons: readonly ContractComparison[]): 
   contracts: eligible.flatMap(({ contracts }) => contracts), runs: eligible.flatMap(({ runs }) => runs) };
 }
 
+/** What the receipt records for a comparison with the request: Tesota calls no model, so none runs. */
+const disabledComparison = { status: "disabled", reason: "contract comparison disabled by the operator" } as const satisfies ClaimCheckRun;
+
 /**
- * Mutation and a comparison with the request (`compare`, such as
- * `claimCheck`) for each contract a proved file's content added or changed
- * against its base, in the unit at `folder`; no comparison runs when there
- * is no such contract. The comparison runs while the mutants prove.
+ * Mutation for each contract a proved file's content added or changed
+ * against its base, and the comparison with the request, disabled; no
+ * comparison is recorded when there is no such contract.
  */
 export async function contractStrength(
   files: readonly { readonly path: string; readonly source: string; readonly baseSource: string | undefined; readonly proofInfo?: ProofInfo }[],
-  signal: AbortSignal, compare: (contracts: readonly Contract[]) => Promise<ClaimCheck>, ops: OperationSink = noOperations, folder = ""):
+  signal: AbortSignal, ops: OperationSink = noOperations):
   Promise<{ readonly contracts: readonly ContractStrength[]; readonly contractComparison: ContractComparison }> {
   const items = (await Promise.all(files.map(async ({ path, source, baseSource, proofInfo }) =>
     (await changedContracts(path, source, baseSource, proofInfo, signal)).map((contract) => ({ contract, source }))))).flat();
   if (items.length === 0) return { contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } };
-  const mutate = async (): Promise<MutationResult[]> => {
-    const results: MutationResult[] = [];
-    for (const { contract, source } of items) {
-      results.push(await ops.run({ method: "mutation", unit: "", target: `${contract.path}#${contract.name}` },
-        () => mutateContract(contract, source, signal), () => "done"));
-    }
-    return results;
-  };
-  // Both publish as they start, so the operations show them running at once.
-  const [mutations, judged] = await Promise.all([mutate(), ops.run({ method: "claimcheck", unit: "",
-    target: items.map(({ contract }) => `${contract.path}#${contract.name}`).join(", ") },
-  () => compare(items.map(({ contract }) => contract)), () => "done")]);
-  const { restatements, judgments, ...run } = judged;
+  const mutations: MutationResult[] = [];
+  for (const { contract, source } of items) {
+    mutations.push(await ops.run({ method: "mutation", unit: "", target: `${contract.path}#${contract.name}` },
+      () => mutateContract(contract, source, signal), () => "done"));
+  }
   return {
     contracts: items.map(({ contract }, index) => ({ path: contract.path, name: contract.name, lines: contractLines(contract),
       mutation: mutations[index] ?? { rejected: 0, survived: [], inconclusive: 0, equivalent: 0 } })),
-    contractComparison: { scope: "eligible_changed_contracts", status: judged.status, ...judged.reason === undefined ? {} : { reason: judged.reason }, runs: [{ ...run, folder }],
-      contracts: items.map(({ contract }, index) => ({ folder, path: contract.path, name: contract.name, text: contract.text,
-        ...restatements?.[index] === undefined ? {} : { restatement: restatements[index] },
-        ...judgments?.[index] === undefined ? {} : { assessment: judgments[index] } })) },
+    contractComparison: { scope: "eligible_changed_contracts", status: disabledComparison.status, reason: disabledComparison.reason,
+      runs: [{ ...disabledComparison, folder: "" }],
+      contracts: items.map(({ contract }) => ({ folder: "", path: contract.path, name: contract.name, text: contract.text })) },
   };
 }

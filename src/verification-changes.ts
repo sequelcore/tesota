@@ -442,25 +442,6 @@ function checkScriptChanges(file: FileChange): Weakening[] {
 }
 
 /**
- * What a proof of these files, whole, takes on trust or leaves out, by the
- * same rules as a change's (`weakenedEvidence`): each `//@ assume`,
- * `//@ extern` and `//@ skip` of the source, each function with a contract
- * that a `//@ verify` on others leaves out, and each `assume`, `{:axiom}`
- * and lemma without a body written into the `.dfy` by hand, not generated
- * (`generated`). Read as if every line were added to a base that had
- * everything, since `prove` has no base to compare with.
- */
-export async function provedOnTrust(files: readonly { readonly path: string; readonly content: string; readonly generated?: string }[], signal?: AbortSignal):
-  Promise<OnTrust[]> {
-  return (await weakenedEvidence(files.map(({ path, content, generated }) => ({ path, status: "modified", removed: [], content, generated,
-    added: content.split(/\r?\n/u).map((text, k) => ({ number: k + 1, text })) })), signal)
-    ).filter((change): change is OnTrust => change.kind === "added_assume" || change.kind === "added_skip");
-}
-
-/** A line a proof takes on trust (`added_assume`) or that leaves something out of it (`added_skip`). */
-export type OnTrust = Extract<Weakening, { readonly annotation: string }> & { readonly kind: "added_assume" | "added_skip" };
-
-/**
  * The changes that may weaken the evidence, file by file. Fixed rules, so the
  * agent cannot argue a change out of the list.
  */

@@ -5,31 +5,7 @@ This product is licensed under the Apache License, Version 2.0.
 You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
 
 The sections below credit the third-party work that the tesota binary
-bundles or that Tesota's source adapts, grouped by license, with the notices
-those licenses require. Versions are the ones the release build bundles.
-
-Adapted work
-
-- ClaimCheck (https://github.com/metareflection/claimcheck), MIT: the
-  round-trip check in src/pi-claimcheck.ts adapts its method and prompt
-  wording.
-- pi-claude-bridge 0.9.3 (https://github.com/elidickinson/pi-claude-bridge),
-  MIT: the claude-code provider in packages/core/src/providers/claude-code.ts
-  adapts its provider core: its stream conversion, MCP tool hand-back,
-  tool-pair repair and usage.
-- Codex (https://github.com/openai/codex), Apache-2.0: the welcome in
-  src/welcome-header.ts adapts the behavior of the Codex terminal welcome
-  (codex-rs/tui/src/empty_state_animation at c9b3924a62): the mark is shown
-  faded, at a static opacity of 0.30, moves for a short rustle of 800 ms,
-  plays again when clicked, and hides at the first activity.
-- thinking-orbs by Jakub Antalik
-  (https://github.com/Jakubantalik/Libraries.dev/tree/main/packages/thinking-orbs),
-  MIT: the turning orb in src/welcome-header.ts is inspired by it. No code
-  from thinking-orbs is used; the geometry and braille rasterization are
-  authored for Tesota's terminal grid.
-
-The ironwood mark, its saguaro seedling and their pixel grids in
-src/welcome-mark.ts are Tesota's own.
+bundles, grouped by license, with the notices those licenses require. Versions are the ones the release build bundles.
 
 MIT License
 
@@ -37,72 +13,30 @@ The following are licensed under the MIT License, whose text follows the
 list. Each copyright line is copied from the package's own license file,
 except where noted.
 
-- ripgrep 15.2.0, the bundled executable (https://github.com/BurntSushi/ripgrep):
-  Copyright (c) 2015 Andrew Gallant
-- @earendil-works/pi-ai, @earendil-works/pi-tui and @earendil-works/pi-mcp
-  1.3.0 (https://github.com/earendil-works/pi); the themes in themes/ follow
-  pi-tui's theme format. The packages ship no license file; this line is
-  from the Pi repository's LICENSE:
-  Copyright (c) 2025 Mario Zechner
-- The Model Context Protocol TypeScript SDK, included in @earendil-works/pi-mcp
-  (from its LICENSES/modelcontextprotocol-typescript-sdk.txt):
-  Copyright (c) 2024 Anthropic, PBC
-- @anthropic-ai/sdk 0.129.0: Copyright 2023 Anthropic, PBC.
 - @nodelib/fs.scandir 2.1.5, @nodelib/fs.stat 2.0.5, @nodelib/fs.walk 1.2.8
   and fast-glob 3.3.3: Copyright (c) Denis Malinochkin
-- @stablelib/base64 1.0.1: Copyright (C) 2016 Dmitry Chestnykh
 - @ts-morph/common 0.26.1 and ts-morph 25.0.1: Copyright (c) 2017 David Sherret
-- agent-base 7.1.4 and https-proxy-agent 7.0.6:
-  Copyright (c) 2013 Nathan Rajlich <nathan@tootallnate.net>
 - balanced-match 1.0.2:
   Copyright (c) 2013 Julian Gruber &lt;julian@juliangruber.com&gt;
-- base64-js 1.5.1: Copyright (c) 2014 Jameson Little
-- bignumber.js 9.3.1: Copyright © `<2025>` `Michael Mclaughlin`
 - brace-expansion 2.1.4: Copyright (c) 2013 Julian Gruber <julian@juliangruber.com>
 - braces 3.0.3, fill-range 7.1.1 and is-number 7.0.0:
   Copyright (c) 2014-present, Jon Schlinkert.
-- cc-session-io 0.4.0 (https://github.com/elidickinson/cc-session-io):
-  Copyright (c) 2024
 - code-block-writer 13.0.3: Copyright (c) 2015-2024 David Sherret
-- cross-spawn 7.0.6: Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
-- Cytoscape.js 3.33.1, in the model graph page (https://js.cytoscape.org/):
-  Copyright (c) 2016-2025, The Cytoscape Consortium.
-- debug 4.4.3: Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca>
-  Copyright (c) 2018-2021 Josh Junon
 - effect 4.0.5: Copyright (c) 2023 Effectful Technologies Inc
-- extend 3.0.2: Copyright (c) 2014 Stefan Thomas
 - fflate 0.8.3, included in tla-ts: Copyright (c) 2026 Arjun Barrett
-- get-east-asian-width 1.6.0:
-  Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 - is-extglob 2.1.1: Copyright (c) 2014-2016, Jon Schlinkert
 - is-glob 4.0.3: Copyright (c) 2014-2017, Jon Schlinkert.
-- json-bigint 1.0.0: Copyright (c) 2013 Andrey Sidorov
-- jwa 2.0.1 and jws 4.0.1: Copyright (c) 2013 Brian J. Brennan
 - lemmascript 0.6.5 (https://github.com/midspiral/LemmaScript) and
   lemmascript-claimcheck 0.2.0: Copyright (c) 2026 midspiral
   Tesota patches LemmaScript's CLI to import its package version so compiled
   metadata commands can read it; the MIT license below applies unchanged.
-- marked 18.0.11: Copyright (c) 2018+, MarkedJS (https://github.com/markedjs/)
-  Copyright (c) 2011-2018, Christopher Jeffrey (https://github.com/chjj/)
-  marked also includes Markdown, under the BSD license below.
 - merge2 1.4.1: Copyright (c) 2014-2020 Teambition
 - micromatch 4.0.8: Copyright (c) 2014-present, Jon Schlinkert.
-- ms 2.1.3: Copyright (c) 2020 Vercel, Inc.
-- p-retry 4.6.2, path-key 3.1.1 and shebang-regex 3.0.0:
-  Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
-- partial-json 0.1.7: Copyright (c) 2023 Promplate Dev Team
 - path-browserify 1.0.1: Copyright (c) 2013 James Halliday
-- Pele 1.12.0, in the model graph page (https://github.com/obsidianmd/pele):
-  Copyright (c) 2026 kepano
 - picomatch 2.3.2: Copyright (c) 2017-present, Jon Schlinkert.
-- queue-microtask 1.2.3, run-parallel 1.2.0 and safe-buffer 5.2.1:
+- queue-microtask 1.2.3 and run-parallel 1.2.0:
   Copyright (c) Feross Aboukhadijeh
-- retry 0.13.1: Copyright (c) 2011:
-  Tim Koschützki (tim@debuggable.com)
-  Felix Geisendörfer (felix@debuggable.com)
 - reusify 1.1.0: Copyright (c) 2015-2024 Matteo Collina
-- shebang-command 2.0.0:
-  Copyright (c) Kevin Mårtensson <kevinmartensson@gmail.com> (github.com/kevva)
 - tla-ts 0.0.8-dev.8067c48 (https://github.com/aidenybai/tla-ts):
   Copyright (c) 2026 Aiden Bai
   Tesota patches tla-ts's package manifest to export its command runner;
@@ -114,10 +48,7 @@ except where noted.
   Copyright (c) 2014 Max Brunsfeld
 - tree-sitter-python 0.25.0, copied unchanged as grammars/tree-sitter-python.wasm:
   Copyright (c) 2016 Max Brunsfeld
-- typebox 1.3.27: Copyright (c) 2017-2026 Haydn Paterson
 - web-tree-sitter 0.27.0: Copyright (c) 2018 Max Brunsfeld
-- ClaimCheck: Copyright (c) 2026 metareflection
-- pi-claude-bridge 0.9.3: Copyright (c) 2026 Eli Dickinson
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -144,9 +75,6 @@ list. Each copyright line is copied from the package's own license file.
 
 - fastq 1.20.3: Copyright (c) 2015-2020, Matteo Collina <matteo.collina@gmail.com>
 - glob-parent 5.1.2: Copyright (c) 2015, 2019 Elan Shanker
-- isexe 2.0.0 and which 2.0.2: Copyright (c) Isaac Z. Schlueter and Contributors
-- Lucide 1.14.0, the "rotate-ccw" icon included in Pele 1.12.0 (https://lucide.dev),
-  from Pele's LICENSE: Copyright (c) 2026 Lucide Icons and Contributors
 - minimatch 9.0.9: Copyright (c) 2011-2023 Isaac Z. Schlueter and Contributors
 
 Permission to use, copy, modify, and/or distribute this software for any
@@ -162,72 +90,6 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 BSD 3-Clause License
-
-buffer-equal-constant-time 1.0.1, from its LICENSE.txt:
-
-Copyright (c) 2013, GoInstant Inc., a salesforce.com company
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice,
-  this list of conditions and the following disclaimer.
-
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-
-* Neither the name of salesforce.com, nor GoInstant, nor the names of its
-  contributors may be used to endorse or promote products derived from this
-  software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
-LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
-SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
-INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
-ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
-POSSIBILITY OF SUCH DAMAGE.
-
-Markdown, included in marked 18.0.11, from marked's LICENSE.md:
-
-Copyright © 2004, John Gruber
-http://daringfireball.net/
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-* Redistributions of source code must retain the above copyright notice,
-  this list of conditions and the following disclaimer.
-* Redistributions in binary form must reproduce the above copyright notice,
-  this list of conditions and the following disclaimer in the documentation
-  and/or other materials provided with the distribution.
-* Neither the name “Markdown” nor the names of its contributors may be used
-  to endorse or promote products derived from this software without specific
-  prior written permission.
-
-This software is provided by the copyright holders and contributors “as is”
-and any express or implied warranties, including, but not limited to, the
-implied warranties of merchantability and fitness for a particular purpose
-are disclaimed. In no event shall the copyright owner or contributors be
-liable for any direct, indirect, incidental, special, exemplary, or
-consequential damages (including, but not limited to, procurement of
-substitute goods or services; loss of use, data, or profits; or business
-interruption) however caused and on any theory of liability, whether in
-contract, strict liability, or tort (including negligence or otherwise)
-arising in any way out of the use of this software, even if advised of the
-possibility of such damage.
-
-The Unlicense
-
-fast-sha256 1.3.0 (https://github.com/dchest/fast-sha256-js) is released
-into the public domain under the Unlicense (http://unlicense.org).
 
 Isabelle code, included in tla-ts, from its src/prover/isabelle/LICENSE:
 
@@ -333,38 +195,6 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-Apache License, Version 2.0
-
-The following are licensed under the Apache License, Version 2.0, the same
-text as Tesota's LICENSE. None of the npm packages ships a NOTICE file.
-Copyright lines are from each package's LICENSE where it states one, and
-otherwise from its source file headers, as noted.
-
-- @google/genai 2.21.0 (source headers): Copyright 2025 Google LLC,
-  Copyright 2026 Google LLC
-- ecdsa-sig-formatter 1.0.11: Copyright 2015 D2L Corporation
-- gaxios 7.3.1 (source headers): Copyright 2018, 2019, 2023 Google LLC
-- gcp-metadata 8.1.2 (source headers): Copyright 2018, 2022 Google LLC
-- google-auth-library 10.9.1 (source headers): Copyright 2019, 2021, 2024,
-  2025 Google LLC
-- google-logging-utils 1.1.3 (source headers): Copyright 2021-2024 Google LLC
-- openai 7.19.0: Copyright 2026 OpenAI
-- standardwebhooks 1.1.1 (https://github.com/standard-webhooks/standard-webhooks).
-  The package ships no license file and its metadata says MIT; its upstream
-  repository is licensed under the Apache License, Version 2.0, and is
-  credited under it here.
-- OpenAI Codex, adapted as described above: Copyright 2025 OpenAI
-
-Claude Agent SDK
-
-Tesota bundles @anthropic-ai/claude-agent-sdk 0.3.296
-(https://github.com/anthropics/claude-agent-sdk-typescript), Anthropic's
-software, which runs your own Claude Code. It is not open-source software:
-it is used under Anthropic's terms, which its package LICENSE.md and README
-point to: https://code.claude.com/docs/en/legal-and-compliance and
-https://www.anthropic.com/legal/commercial-terms.
-© Anthropic PBC. All rights reserved.
 
 TypeScript
 

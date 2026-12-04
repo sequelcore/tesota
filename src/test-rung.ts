@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, relative } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
 import { type Evidence, contentHash } from "./evidence.js";
-import { git as gitRead, gitEnvironment } from "./git.js";
+import { git as gitRead } from "./git.js";
 import { type CheckCommand, type ProjectChecks, findProjects, inFolder, nearestWorkspaceRoot, owningProjects, packageRunner, packageTest, suggestChecks } from "./projects.js";
 import { parseJson } from "./json.js";
 import { runProcess } from "./process.js";
 import { clearTestReports, confinedPath, failuresSeenOnBase, introducedTests, readTestResults, type TestResults } from "./test-report.js";
 import { type CheckOrigin, type CheckOutcome, checkOrigin, fixedCheck, reportCoversFailures, sourceAssertion } from "./verification/check-origin-rule.js";
-import { host } from "./host.js";
+import { checkShell } from "./check-shell.js";
 import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "./operations.js";
 import { checkApprovalProblem, checkFolderProblem, checksFile, readDeclaredChecks } from "./project-checks.js";
 import { checkoutRoot } from "./checkout-root.js";
@@ -30,13 +30,7 @@ const defaultTimeoutMs = 15 * 60_000;
  */
 export async function runShell(command: string, cwd: string, signal: AbortSignal, timeoutMs: number = defaultTimeoutMs,
   env?: Environment): Promise<{ outcome: CommandOutcome; output: string }> {
-  let config: ReturnType<ReturnType<typeof host>["shellConfig"]>;
-  try { config = host().shellConfig(); } catch (error) {
-    return { outcome: "not_started", output: error instanceof Error ? error.message : String(error) };
-  }
-  if (config.commandTransport === "stdin") {
-    return { outcome: "not_started", output: `${config.shell} reads commands from its input, which Tesota cannot give it.` };
-  }
+  const config = checkShell();
   const { ended, exitCode, output } = await runProcess(config.shell, [...config.args, command], cwd, signal, timeoutMs, undefined,
     env === undefined ? {} : { env: { ...process.env, ...env } });
   return { outcome: ended === "exited" ? exitCode === 0 ? "passed" : "failed" : ended, output };
@@ -287,7 +281,7 @@ export interface TestExercise {
 }
 
 async function git(cwd: string, args: readonly string[]): Promise<string> {
-  const { stdout } = await execFileAsync("git", [...args], { cwd, env: gitEnvironment(cwd), windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+  const { stdout } = await execFileAsync("git", [...args], { cwd, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
   return stdout;
 }
 

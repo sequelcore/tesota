@@ -61,12 +61,6 @@ export function proofSummary(evidence: Evidence): { readonly words: string; read
   return { words: error ?? "an obligation fails", ...at === undefined ? {} : { at }, ...counted };
 }
 
-/** What a verifier printed, without the lines that only report its own steps, such as where it wrote a file. */
-export function quietOutput(output: string): string[] {
-  return output.split(/\r?\n/u).map((line) => line.trimEnd()).filter((line) => !/^(?:Generated|Created): |^Running dafny verify/u.test(line))
-    .filter((line, k, all) => line !== "" || (k > 0 && all[k - 1] !== ""));
-}
-
 /** Whether the current files still hold the content a verifier checked, independent of Git's index or HEAD. */
 export async function currentContent(root: string, evidence: Pick<Evidence, "files" | "contentHash">): Promise<boolean> {
   const files = await Promise.all(evidence.files.map(async (path) => ({ path,

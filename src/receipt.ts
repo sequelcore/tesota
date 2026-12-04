@@ -1,14 +1,9 @@
 import { type Evidence, proofSummary, staleEvidenceWords } from "./evidence.js";
-import { clarificationText, type Clarification } from "./clarification.js";
-import type { OpenCases } from "./open-cases.js";
 import { inFolder, type CheckCommand } from "./projects.js";
 import type { UncoveredLines } from "./proof-coverage.js";
-import type { Restatement } from "./pi-claimcheck.js";
-import type { ClaimCheckRun, ContractStrength, ContractComparison, ContractReview } from "./proof-guarantees.js";
+import type { ClaimCheckRun, ContractStrength, ContractComparison, ContractReview, Restatement } from "./proof-guarantees.js";
 import type { Counterexample, ModelCheck, ModelLink } from "./model-check.js";
 import { modelOwnFiles } from "./model-files.js";
-import type { ModelSelectionResult } from "./model-selection.js";
-import type { GraphCapture } from "./model-graph.js";
 import type { ChangeLines, LineCount } from "./change-lines.js";
 import type { TestEdit, WeakenedTest } from "./test-edits.js";
 import type { CommandRun, TestExercise } from "./test-rung.js";
@@ -16,8 +11,7 @@ import type { Weakening } from "./verification-changes.js";
 import { attributionResolved, type StartState, type UnmeasuredPath } from "./request-fingerprint.js";
 import type { GateVerdict } from "./verification/gate-rule.js";
 import { clock } from "./operations.js";
-import type { ReferenceProvenance } from "./request-references.js";
-import { checkEnd, decisions, externalStanding, methodStanding, partlyHolds, pathCovered, reviewStatus, runStanding, sourceCredit, type Standing, verdictTone } from "./verification/verdict-rule.js";
+import { checkEnd, decisions, methodStanding, pathCovered, runStanding, sourceCredit, type Standing, verdictTone } from "./verification/verdict-rule.js";
 
 /** The operator requests actually supplied to one model judgment; omissions are explicit, never silent. */
 export interface RequestJudgment {
@@ -28,7 +22,6 @@ export interface RequestJudgment {
   readonly folder: string;
   readonly requests: readonly { readonly run: number; readonly text: readonly string[] }[];
   readonly omitted: readonly number[];
-  readonly references?: readonly ReferenceProvenance[];
 }
 
 /**
@@ -44,18 +37,8 @@ export interface RequestJudgment {
  */
 interface ReceiptFields {
   readonly version: 3;
-  /** The operator's fixed model inputs and whether this request checked that same selection. */
-  readonly requiredModel?: ModelSelectionResult;
   /** False when the project has no Git repository, so nothing could tell which files changed or verify them. */
   readonly repository: boolean;
-  /**
-   * Present when the project is in no Git repository and Tesota measured the
-   * request against its own snapshot of it: `base` is that snapshot,
-   * which no one else can fetch.
-   */
-  readonly snapshot?: true;
-  /** The files Tesota's snapshot left out for their size, so nothing verified them. */
-  readonly tooLarge?: readonly string[];
   /**
    * Why nothing was verified, when the project has neither a repository nor a
    * snapshot; on a stopped run, why `changed` is `unreadable`.
@@ -67,16 +50,13 @@ interface ReceiptFields {
    * inventory of what the run left, read and never checked.
    */
   readonly stopped?: string;
-  /** Generation ended with this unresolved question; verification still settled the changes. */
-  readonly unresolvedQuestion?: string;
   /** The commit `HEAD` named when the operator's request started; null before the first commit and outside Git. */
   readonly base: string | null;
   /** When the operator's request started and when its run settled, in ISO 8601. */
   readonly startedAt: string;
   readonly settledAt: string;
-  /** The version of Tesota the run used, and the session's model as `provider/id` when it settled, if one was set. */
+  /** The version of Tesota the run used. */
   readonly engine: string;
-  readonly model?: string;
   readonly proofs: readonly { readonly path: string; readonly verdict: GateVerdict; readonly evidence: Evidence }[];
   /** Each contract the request added or changed in a file that proved, with what mutation and ClaimCheck found. */
   readonly contracts: readonly ContractStrength[];
@@ -129,20 +109,6 @@ interface ReceiptFields {
    * and `startState` and `endState` are absent.
    */
   readonly attribution?: "diff";
-  /**
-   * In a folder of Git repositories that is in none, what each unit
-   * holds, in name order: each repository the request changed, measured from
-   * its own base, with its paths and commands relative to it; and, once a
-   * tool may have changed files, each folder in no repository, with nothing
-   * verified. The fields above then hold nothing, and `base` is null.
-   */
-  readonly units?: readonly ReceiptUnit[];
-  /** The subagents the run started, who did what: each one's own receipt is evidence about its own branch only. */
-  readonly children?: readonly ReceiptChild[];
-  /** The calls Tesota's floor refused in the request: what didn't run, neither evidence nor a verdict. */
-  readonly floorRefusals?: readonly FloorRefusal[];
-  /** Potential external writes, recorded before invocation and never claimed as persisted or verified. */
-  readonly externalEffects?: readonly ExternalEffect[];
 }
 
 export interface ReceiptCheckPlan {
@@ -153,6 +119,18 @@ export type CodeEvidence = Pick<ReceiptFields, "proofs" | "tests" | "exercises" 
   readonly checksAtStart?: readonly ReceiptCheckPlan[];
 };
 export type SpecificationEvidence = Pick<ReceiptFields, "contracts" | "weakened">;
+
+/** One case a request leaves open: the input, and the results someone could expect from it. */
+export interface OpenCase {
+  readonly input: string;
+  readonly outcomes: readonly string[];
+}
+
+/** The open cases a model listed, with the model as `provider/id`, or why none were listed. */
+export type OpenCases =
+  | { readonly status: "listed"; readonly model: string; readonly cases: readonly OpenCase[] }
+  | { readonly status: "not_run" | "disabled"; readonly reason: string; readonly model?: string };
+
 export interface RequestReview {
   readonly kind: "model_opinion";
   readonly contractComparison: ContractComparison;
@@ -161,7 +139,6 @@ export interface RequestReview {
 }
 export interface RequestContext {
   readonly requests: readonly { readonly run: number; readonly text: readonly string[] }[];
-  readonly clarifications?: readonly Clarification[];
 }
 type GroupedField = keyof CodeEvidence | keyof SpecificationEvidence;
 export type Receipt = Omit<ReceiptFields, GroupedField> & {
@@ -174,59 +151,17 @@ export const noRequestReview: RequestReview = { kind: "model_opinion", contractC
   status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] },
   openCases: { status: "not_run", reason: "request review was not run" }, context: [] };
 
-/** A potentially writing MCP invocation. Arguments are represented only by their SHA-256 digest. */
-export interface ExternalEffect {
-  readonly server: string;
-  readonly tool: string;
-  readonly callId: string;
-  readonly argumentsHash: string;
-  readonly startedAt: string;
-  readonly outcome: "returned" | "error" | "unknown";
-}
-
-/**
- * A subagent a run started, as its end reported it: what it was
- * asked in a few words, its type and model, whether it wrote, how its run
- * ended, where its own receipt stands, its session, and the branch its work
- * stays on. What it changed counts only once the run brought it in.
- */
-export interface ReceiptChild {
-  readonly description: string;
-  readonly type?: string;
-  readonly model?: string;
-  readonly writes: boolean;
-  readonly outcome: string;
-  readonly verification?: "verified" | "incomplete" | "failed";
-  readonly session: string;
-  readonly branch?: string;
-  /** How many of its calls Tesota's floor refused. */
-  readonly floorRefusals?: number;
-  /** A writing subagent that ran without Git's guard on its branch. */
-  readonly unguarded?: true;
-}
-
-/**
- * A call Tesota's floor refused in a request: the tool, what it
- * named, cut short, and why. A refusal shows that one call didn't run, not
- * that its effect was prevented, nor that the run broke a rule.
- */
-export interface FloorRefusal {
-  readonly tool: string;
-  readonly subject: string;
-  readonly reason: string;
-}
-
 /** A model's check and the gate's verdict on it (`gateVerdict`). */
 export type ModelResult = ModelCheck & { readonly verdict: GateVerdict };
 
 /** Mechanical facts used while measuring/summarizing a unit; stored ReceiptUnit groups code and specification evidence. */
-export type UnitEvidence = Pick<ReceiptFields, "repository" | "snapshot" | "tooLarge" | "reason" | "base" | "proofs" | "contracts" |
+export type UnitEvidence = Pick<ReceiptFields, "repository" | "reason" | "base" | "proofs" | "contracts" |
   "tests" | "exercises" | "models" | "unheaded" | "weakened" | "unverified" | "commentsOnly" | "uncovered" | "changed" |
   "lines" | "inherited" | "unmeasured" | "startState" | "endState" | "attribution">;
 
-/** Whether anything verified a unit: it is a Git repository, or Tesota snapshotted it. */
-export function verified(unit: Pick<UnitEvidence, "repository" | "snapshot">): boolean {
-  return unit.repository || unit.snapshot === true;
+/** Whether anything verified a unit: it is a Git repository. */
+export function verified(unit: Pick<UnitEvidence, "repository">): boolean {
+  return unit.repository;
 }
 
 /**
@@ -249,21 +184,10 @@ const none: LineCount = { added: 0, removed: 0 };
 /** A change of no lines. */
 export const noLines: ChangeLines = { implementation: none, tests: none, other: none, binary: [], generated: [] };
 
-/** Several units' lines as one count; `unreadable` when any unit's was. */
-function linesTogether(each: readonly UnitEvidence["lines"][]): UnitEvidence["lines"] {
-  const counts = each.filter((lines): lines is ChangeLines => typeof lines !== "string");
-  if (counts.length < each.length) return "unreadable";
-  const sum = (pick: (lines: ChangeLines) => LineCount): LineCount => ({
-    added: counts.reduce((total, lines) => total + pick(lines).added, 0),
-    removed: counts.reduce((total, lines) => total + pick(lines).removed, 0) });
-  return { implementation: sum(({ implementation }) => implementation), tests: sum(({ tests }) => tests), other: sum(({ other }) => other),
-    binary: counts.flatMap(({ binary }) => binary), generated: counts.flatMap(({ generated }) => generated) };
-}
-
 /** The evidence of a unit that verified nothing. */
-export const noEvidence: Omit<ReceiptUnit, "folder" | "repository" | "snapshot" | "tooLarge" | "reason" | "base" | "commentsOnly" | "startState" | "endState"> = { codeEvidence: { proofs: [], tests: [], exercises: [], unverified: [], uncovered: [] },
+export const noEvidence: Omit<ReceiptUnit, "folder" | "repository" | "reason" | "base" | "commentsOnly" | "startState" | "endState"> = { codeEvidence: { proofs: [], tests: [], exercises: [], unverified: [], uncovered: [] },
   specificationEvidence: { contracts: [], weakened: [] }, changed: [], lines: noLines, inherited: [], unmeasured: [] } satisfies
-  Omit<ReceiptUnit, "folder" | "repository" | "snapshot" | "tooLarge" | "reason" | "base" | "commentsOnly" | "startState" | "endState">;
+  Omit<ReceiptUnit, "folder" | "repository" | "reason" | "base" | "commentsOnly" | "startState" | "endState">;
 
 /** A unit's path as seen from the folder Pi runs in. */
 export function inUnit(folder: string, path: string): string {
@@ -296,74 +220,22 @@ export function fromFolder(unit: ReceiptUnit): UnitEvidence {
     unmeasured: unit.unmeasured.map((item) => ({ ...item, path: at(item.path) })),
     uncovered: flat.uncovered.map((lines) => ({ ...lines, path: at(lines.path) })),
     changed: typeof unit.changed === "string" ? unit.changed : unit.changed.map((file) => ({ ...file, path: at(file.path) })),
-    lines: typeof unit.lines === "string" ? unit.lines : { ...unit.lines, binary: unit.lines.binary.map(at), generated: unit.lines.generated.map(at) },
-    ...unit.tooLarge === undefined ? {} : { tooLarge: unit.tooLarge.map(at) } };
+    lines: typeof unit.lines === "string" ? unit.lines : { ...unit.lines, binary: unit.lines.binary.map(at), generated: unit.lines.generated.map(at) } };
 }
 
-/** The receipt's units: each unit of a folder of repositories, or the receipt as the one unit of the folder Pi runs in. */
+/** The receipt as its one unit, the folder Tesota runs in. */
 export function receiptUnits(receipt: Receipt): readonly ReceiptUnit[] {
-  return receipt.units ?? [{ ...receipt, folder: "" }];
+  return [{ ...receipt, folder: "" }];
 }
 
-/**
- * The repositories' evidence together, as from the folder Pi runs in, for
- * counts: a weakening that could not be checked in any repository marks the
- * whole, and only changes that are all comments are comments only.
- */
+/** The receipt's evidence, as from the folder Tesota runs in. */
 export function allEvidence(receipt: Receipt): UnitEvidence {
-  if (receipt.units === undefined) return fromFolder({ ...receipt, folder: "" });
-  const units = receipt.units.filter(verified).map(fromFolder);
-  const unread = units.find(({ weakened }) => typeof weakened === "string")?.weakened;
-  const changed = units.some((unit) => typeof unit.changed === "string") ? "unreadable" as const
-    : units.flatMap((unit) => typeof unit.changed === "string" ? [] : unit.changed);
-  const models = units.flatMap((unit) => unit.models ?? []);
-  const unheaded = units.flatMap((unit) => unit.unheaded ?? []);
-  return { repository: units.length > 0, base: null,
-    proofs: units.flatMap(({ proofs }) => proofs), contracts: units.flatMap(({ contracts }) => contracts),
-    tests: units.flatMap(({ tests }) => tests), exercises: units.flatMap(({ exercises }) => exercises),
-    ...models.length === 0 ? {} : { models }, ...unheaded.length === 0 ? {} : { unheaded },
-    weakened: typeof unread === "string" ? unread : units.flatMap(({ weakened }) => typeof weakened === "string" ? [] : weakened),
-    unverified: units.flatMap(({ unverified }) => unverified), uncovered: units.flatMap(({ uncovered }) => uncovered), changed,
-    lines: linesTogether(units.map(({ lines }) => lines)),
-    tooLarge: units.flatMap(({ tooLarge }) => tooLarge ?? []),
-    inherited: units.flatMap(({ inherited }) => inherited), unmeasured: units.flatMap(({ unmeasured }) => unmeasured),
-    ...units.length > 0 && units.every(({ commentsOnly }) => commentsOnly === true) ? { commentsOnly: true as const } : {} };
-}
-
-/**
- * The repository at `folder` of a folder of repositories as a receipt of its
- * own, for a pull request in it, with `folder` kept; nothing when the
- * request did not change it.
- */
-export function unitReceipt(receipt: Receipt, folder: string): Receipt | undefined {
-  const unit = receipt.units?.find((candidate) => candidate.folder === folder && candidate.repository);
-  const { version, startedAt, settledAt, engine, model, requestContext, requestReview, unresolvedQuestion, stopped, externalEffects } = receipt;
-  const contracts = requestReview.contractComparison.contracts.filter((contract) => contract.folder === folder);
-  const runs = requestReview.contractComparison.runs.filter((run) => run.folder === folder);
-  const reasons = runs.flatMap(({ reason }) => reason === undefined ? [] : [reason]);
-  const contractComparison: ContractComparison = { scope: "eligible_changed_contracts",
-    status: reviewStatus(runs.length, runs.filter(({ status }) => status === "completed").length,
-      runs.filter(({ status }) => status === "partial").length, runs.filter(({ status }) => status === "disabled").length),
-    ...contracts.length === 0 ? { reason: "no eligible changed contract" } : reasons.length === 0 ? {} : { reason: reasons.join("; ") }, contracts, runs };
-  const checksAtStart = receipt.codeEvidence.checksAtStart?.filter((plan) => plan.folder === folder);
-  return unit === undefined ? undefined : { ...unit, version, startedAt, settledAt, engine, ...model === undefined ? {} : { model },
-    ...receipt.requiredModel?.selection.folder !== folder ? {} : { requiredModel: { ...receipt.requiredModel,
-      selection: { ...receipt.requiredModel.selection, folder: "" } } },
-    codeEvidence: { ...unit.codeEvidence, ...checksAtStart === undefined ? {} : { checksAtStart } },
-    requestContext, requestReview: { ...requestReview, context: requestReview.context.filter((context) => context.method === "open_cases" || context.folder === folder),
-      contractComparison },
-    ...stopped === undefined ? {} : { stopped }, ...unresolvedQuestion === undefined ? {} : { unresolvedQuestion },
-    ...externalEffects === undefined ? {} : { externalEffects } };
+  return fromFolder({ ...receipt, folder: "" });
 }
 
 /** How a folder in no repository is named: the folder the session runs in holds only its own files there. */
 export function plainName(folder: string): string {
   return folder === "" ? "the workspace's own files" : folder;
-}
-
-/** Why a folder in no repository was not verified: as Tesota recorded it, or its lack of a repository. */
-function plainReason({ folder, reason }: ReceiptUnit): string {
-  return reason ?? `${folder === "" ? "they are" : "it is"} in no Git repository, so Tesota cannot tell what changed`;
 }
 
 function why(evidence: Evidence): string {
@@ -546,85 +418,6 @@ function weakening(change: Weakening): string[] {
     : change.kind === "changed_check_script" ? `${weakeningWords[change.kind]} ${change.script}`
       : change.kind === "deleted_test" ? "deletes a test file" : tests.length > 0 ? testEditHead : "edits a test file";
   return [`  may weaken    ${change.path}: ${what}`, ...testLines(tests).map((line) => `                ${line}`)];
-}
-
-/** Whether a session entry's details hold a receipt this Tesota reads. */
-export function isReceipt(value: unknown): value is Receipt {
-  // A receipt from before the engine named itself has `pi` in place of `engine`: an earlier Tesota's.
-  return typeof value === "object" && value !== null && Reflect.get(value, "version") === 3 && typeof Reflect.get(value, "engine") === "string";
-}
-
-/** A session entry that may carry a receipt: a message, or a custom entry from print mode. */
-export interface ReceiptEntry { readonly type: string; readonly customType?: string; readonly details?: unknown; readonly data?: unknown }
-
-/**
- * What a `tesota-receipt` entry carries, or `undefined` for any other entry:
- * a message's details, or a custom entry's data from print mode.
- */
-export function entryReceipt(entry: ReceiptEntry): unknown {
-  if (entry.customType === "tesota-receipt-graphs" && entry.type === "custom_message" && typeof entry.details === "object" && entry.details !== null) {
-    return Reflect.get(entry.details, "receipt");
-  }
-  if (entry.customType !== "tesota-receipt") return undefined;
-  return entry.type === "custom_message" ? entry.details : entry.type === "custom" ? entry.data : undefined;
-}
-
-/**
- * The entry a run settles with: a message chat hosts show beside the
- * conversation. Pi's print mode writes the final answer only when it is the
- * session's last message, so there the receipt is a custom entry outside the
- * conversation. Temporary: remove the print branch, and the custom
- * entry in `entryReceipt`, once Pi prints the final assistant text after
- * extension messages.
- */
-export function receiptEntry(mode: string | undefined, receipt: Receipt):
-  { type: "custom"; customType: "tesota-receipt"; data: Receipt } |
-  { type: "custom_message"; customType: "tesota-receipt"; content: string; display: true; details: Receipt } {
-  return mode === "print" ? { type: "custom", customType: "tesota-receipt", data: receipt }
-    : { type: "custom_message", customType: "tesota-receipt", content: renderReceiptMessage(receipt), display: true, details: receipt };
-}
-
-/** Transcript metadata, kept outside receipt v2 and its exported evidence. */
-export interface ReceiptGraph { readonly subject: string; readonly capture?: GraphCapture; }
-export interface ReceiptGraphMessage { readonly receipt: Receipt; readonly graphs: readonly ReceiptGraph[]; }
-
-/** The graphs a session's receipts carry, the newest receipt's first. */
-export function entryGraphs(entries: readonly ReceiptEntry[]): ReceiptGraph[] {
-  return [...entries].reverse().flatMap((entry) => {
-    const graphs = entry.customType === "tesota-receipt-graphs" && entry.type === "custom_message" && typeof entry.details === "object" && entry.details !== null
-      ? Reflect.get(entry.details, "graphs") : undefined;
-    return Array.isArray(graphs) ? graphs as ReceiptGraph[] : [];
-  });
-}
-
-/** A message of a session's history, as `sessionGraphs` reads it. */
-export interface HistoryMessage { readonly role: string; readonly customType?: string; readonly toolName?: string; readonly details?: unknown }
-
-/**
- * The graphs a session captured, newest first, each capture once: what `/graph` opens. Its receipts carry some, but a
- * run that ends without a receipt, such as a read-only request, and print mode's receipt v2 carry none, so each
- * `check_model` result's own capture counts too.
- */
-export function sessionGraphs(messages: readonly HistoryMessage[]): ReceiptGraph[] {
-  const seen = new Set<string>();
-  return [...messages].reverse().flatMap((message): ReceiptGraph[] => {
-    if (message.role === "custom") return entryGraphs([{ ...message, type: "custom_message" }]);
-    if (message.role !== "toolResult" || message.toolName !== "check_model" || typeof message.details !== "object" || message.details === null) return [];
-    const { path, capture } = message.details as { path?: unknown; capture?: GraphCapture };
-    return capture === undefined ? [] : [{ subject: typeof path === "string" ? path : "model", capture }];
-  }).filter(({ capture }) => {
-    if (capture?.status !== "captured") return true;
-    if (seen.has(capture.manifest)) return false;
-    seen.add(capture.manifest);
-    return true;
-  });
-}
-
-/** A graph-bearing transcript message; print mode still records only receipt v2. */
-export function receiptGraphEntry(mode: string | undefined, receipt: Receipt, graphs: readonly ReceiptGraph[]):
-  ReturnType<typeof receiptEntry> | { type: "custom_message"; customType: "tesota-receipt-graphs"; content: string; display: true; details: ReceiptGraphMessage } {
-  return mode === "print" || graphs.length === 0 ? receiptEntry(mode, receipt) : { type: "custom_message", customType: "tesota-receipt-graphs",
-    content: renderReceiptMessage(receipt), display: true, details: { receipt, graphs } };
 }
 
 /** Which check a finding comes from. */
@@ -895,7 +688,7 @@ function opinionFindings(run: ClaimCheckRun | undefined, contracts: readonly Con
 function comparisonParts(receipt: Receipt): readonly { readonly run: ClaimCheckRun; readonly contracts: readonly ContractReview[] }[] {
   const comparison = receipt.requestReview.contractComparison;
   return comparison.runs.map((run) => ({ run, contracts: comparison.contracts.filter((contract) => contract.folder === (run.folder ?? ""))
-    .map((contract) => ({ ...contract, path: receipt.units === undefined ? contract.path : inUnit(contract.folder, contract.path) })) }));
+ }));
 }
 
 /** The results someone could expect from an open case, as one phrase: models end each with a full stop. */
@@ -920,11 +713,6 @@ function openCaseLines(listed: OpenCases | undefined): string[] {
   if (listed.cases.length === 0) return [`  model listed  no case the request leaves open, by ${listed.model}; a model's opinion, not a check`];
   return [`  model listed  by ${listed.model}, cases the request may leave open, for you to settle; a model's opinion, not a check:`,
     ...listed.cases.map(({ input, outcomes }) => `                ${input}: ${either(outcomes)}`)];
-}
-
-/** Whether an opinion is a note for the operator: a model finding a contract short of the request, or a case it leaves open. */
-export function isNote(finding: Finding): boolean {
-  return finding.standing === "opinion" && (finding.label === "Model: partial match" || finding.label === "Model: open case");
 }
 
 const weakeningWords: Readonly<Record<Weakening["kind"], string>> = {
@@ -955,38 +743,13 @@ const shortReason = (reason: string): string =>
  * it asks of the operator. A model's judgment is an `opinion`: shown, never
  * counted (`decisions`).
  */
-function externalFindings(effects: readonly ExternalEffect[]): Finding[] {
-  return effects.map((call) => ({ standing: "gap", check: "coverage",
-    label: "External effect not verified", subject: `${call.server}/${call.tool}`,
-    detail: `${call.outcome === "returned" ? "the call returned" : call.outcome === "error" ? "the call returned an error" : "the call's outcome is unknown"}; persistence was not checked`,
-    more: [`Started ${call.startedAt} · call ${call.callId}`, `Arguments sha256 ${call.argumentsHash}`] }));
-}
-
-export function requiredModelFinding({ selection, state }: ModelSelectionResult): Finding {
-  return {
-    standing: state === "checked" ? "holds" : "gap", check: "model",
-    label: state === "changed" ? "Required model changed"
-      : state === "checked" ? "Required model checked" : "Required model unresolved",
-    subject: inUnit(selection.folder, selection.path),
-    detail: state === "changed" ? "the selected model inputs changed; this does not fulfill the operator's selection"
-      : state === "checked" ? "the selected inputs were model-checked; this does not prove the implementation"
-        : "no complete, successful current check of the selected model and all its faults fulfills the selection",
-    more: [`Selected content sha256 ${selection.contentHash}`, ...selection.files.map((path) => inUnit(selection.folder, path))] };
-}
-
 export function receiptFindings(receipt: Receipt): Finding[] {
-  const external = externalFindings(receipt.externalEffects ?? []);
-  const selected = receipt.requiredModel === undefined ? [] : [requiredModelFinding(receipt.requiredModel)];
   if (receipt.stopped !== undefined) {
     return [{ standing: "decide", check: "coverage", label: "Not verified", subject: "this request's changes",
-      detail: receipt.stopped, more: [] }, ...selected, ...external];
+      detail: receipt.stopped, more: [] }];
   }
-  return [...receipt.unresolvedQuestion === undefined ? [] : [{ standing: "decide" as const, check: "request" as const,
-    label: "Incomplete", subject: "unresolved question", detail: receipt.unresolvedQuestion, more: [] }],
-  ...receipt.units === undefined ? unitFindings(allEvidence(receipt)) : receipt.units.flatMap((unit) => verified(unit)
-    ? unitFindings(fromFolder(unit), unit.folder) : [{ standing: "decide" as const, check: "coverage" as const, label: "Not verified",
-      subject: plainName(unit.folder), detail: plainReason(unit), more: [] }]), ...external,
-    ...comparisonParts(receipt).flatMap(({ run, contracts }) => opinionFindings(run, contracts)), ...openCaseFindings(receipt.requestReview.openCases), ...selected];
+  return [...unitFindings(allEvidence(receipt)),
+    ...comparisonParts(receipt).flatMap(({ run, contracts }) => opinionFindings(run, contracts)), ...openCaseFindings(receipt.requestReview.openCases)];
 }
 
 /** One unit's findings, from the folder Pi runs in; each unit's tests decide how its unproved files are worded. */
@@ -1056,10 +819,6 @@ function unitFindings(receipt: UnitEvidence, folder = ""): Finding[] {
       : { standing: "gap", check: "coverage", label: unproved, subject: path,
         detail: (tested ? "no contract; the tests pass with it" : "nothing checked it"), more: [],
         group: { title: "No proof covers %", noun: ["changed file", "changed files"], note: tested ? "" : "Not checked by anything else.", item: path } }),
-    ...(receipt.tooLarge ?? []).map((path): Finding => ({ standing: "gap", check: "coverage", label: "Not verified", subject: path,
-      detail: "too large for Tesota's snapshot, which left it out", more: [],
-      group: { title: "Left out of Tesota's snapshot · %", noun: ["file too large", "files too large"], note: "Not verified by anything.",
-        item: path } })),
   ];
   // A change of comments alone leaves nothing to list; the receipt says so rather than ending empty.
   return found.length === 0 && receipt.commentsOnly === true ? [{ standing: "holds", check: "coverage",
@@ -1067,7 +826,7 @@ function unitFindings(receipt: UnitEvidence, folder = ""): Finding[] {
 }
 
 function resolved(receipt: UnitEvidence): boolean {
-  return receipt.attribution === "diff" || attributionResolved(receipt.base, receipt.startState, receipt.endState, receipt.repository && receipt.snapshot !== true);
+  return receipt.attribution === "diff" || attributionResolved(receipt.base, receipt.startState, receipt.endState, receipt.repository);
 }
 
 /** Attribution limits affect what is known, never the inherited paths' status or the checks' evidence. */
@@ -1084,26 +843,6 @@ function fingerprintFindings(receipt: UnitEvidence, folder = ""): Finding[] {
     detail: reason, more: [] }))];
 }
 
-/**
- * What holds, in words for one row: each label once, with how many when more
- * than one, and out of how many findings of its check when some of them do
- * not hold (`partlyHolds`), as in "Contract strong (1 of 4)", so the row
- * never reads stronger than the findings it sums up.
- */
-export function holdsWords(findings: readonly Finding[]): string[] {
-  const counts = new Map<string, { readonly check: Check; count: number }>();
-  for (const { standing, label, check } of findings) {
-    if (standing !== "holds") continue;
-    const counted = counts.get(label);
-    if (counted === undefined) counts.set(label, { check, count: 1 });
-    else counted.count += 1;
-  }
-  return [...counts].map(([label, { check, count }]) => {
-    const ofCheck = findings.filter((finding) => finding.check === check).map(({ standing }) => standing);
-    return partlyHolds(ofCheck) ? `${label} (${count} of ${ofCheck.length})` : count === 1 ? label : `${label} (${count})`;
-  });
-}
-
 /** How many of the receipt's findings need the operator; none makes it clean, in the footer and the conversation alike. */
 export function receiptDecisions(receipt: Receipt): number {
   return decisions(receiptFindings(receipt).map(({ standing }) => standing));
@@ -1118,26 +857,9 @@ export function receiptTone(findings: readonly Finding[]): ReturnType<typeof ver
 /** Where a receipt stands (`runStanding`), in one word for every surface that shows it. */
 export type ReceiptStanding = ReturnType<typeof runStanding>;
 
-/** Each standing as every surface words it: nothing changed claims nothing, so it says there is nothing to verify. */
-export const standingWords: Readonly<Record<ReceiptStanding, string>> = {
-  verified: "verified", incomplete: "incomplete", failed: "failed", unverified: "unverified", unchanged: "nothing to verify",
-};
-
-/** Whether `value` names a standing, as a child's report carries it. */
-export function isStanding(value: unknown): value is ReceiptStanding {
-  return typeof value === "string" && Object.hasOwn(standingWords, value);
-}
-
-/** Why an `unverified` receipt verified nothing, in a few words. */
-export function unverifiedWhy(receipt: Receipt): string {
-  return allEvidence(receipt).commentsOnly === true ? "the changes are comments or blank lines only"
-    : "no test, proof or model check passed on the change";
-}
-
 /** The receipt with no unit listing an unproved file, so its findings hold every gap but those (`runStanding` weighs them per path). */
 function withoutUnproved(receipt: Receipt): Receipt {
-  return receipt.units === undefined ? { ...receipt, codeEvidence: { ...receipt.codeEvidence, unverified: [] } }
-    : { ...receipt, units: receipt.units.map((unit) => ({ ...unit, codeEvidence: { ...unit.codeEvidence, unverified: [] } })) };
+  return { ...receipt, codeEvidence: { ...receipt.codeEvidence, unverified: [] } };
 }
 
 /** One changed path of a verified unit as `runStanding` weighs it. */
@@ -1169,11 +891,6 @@ function coveredPaths(unit: UnitEvidence): ReadonlySet<string> {
     .map(({ path }) => path));
 }
 
-/** How many unproved files the receipt counts as covered, every unit's together (`coveredPaths`), so none is counted as a limit. */
-export function coveredCount(receipt: Receipt): number {
-  return receiptUnits(receipt).filter(verified).map(fromFolder).reduce((sum, unit) => sum + coveredPaths(unit).size, 0);
-}
-
 /**
  * The receipt's standing (`runStanding`, proved) from what it records: each
  * verified unit's changed paths, read per unit, never guessing for verified;
@@ -1196,9 +913,9 @@ export function receiptStanding(receipt: Receipt): ReceiptStanding {
   const unreadable = units.filter(({ changed }) => changed === "unreadable").length + (evidence.changed === "unreadable" ? 1 : 0);
   const gaps = receiptFindings(withoutUnproved(receipt)).filter(({ standing }) => standing === "gap").length + unreadable;
   // A change of comments alone changed lines, whatever paths the receipt names.
-  return externalStanding(runStanding(evidence.changed === "unreadable" || paths.length > 0 || evidence.commentsOnly === true || receipt.requiredModel !== undefined, receipt.stopped !== undefined,
+  return runStanding(evidence.changed === "unreadable" || paths.length > 0 || evidence.commentsOnly === true, receipt.stopped !== undefined,
     receiptDecisions(receipt), failed, passed, gaps, paths.map(({ proved }) => proved), paths.map(({ tested }) => tested),
-    paths.map(({ exercised }) => exercised)), receipt.externalEffects?.length ?? 0);
+    paths.map(({ exercised }) => exercised));
 }
 
 /** One row of the summary that names a method: what it ran on and how each run ended, never more. */
@@ -1236,7 +953,6 @@ export interface ReceiptSummary {
 
 export const ACCEPTANCE = "Acceptance remains with the reviewer.";
 export const OPINIONS = "Request review \u2014 model opinion";
-export const DETAILS = "Details · paths, output, assumptions, model opinions";
 
 /** Within each group of the summary, what most changes whether the evidence can be trusted comes first. */
 const ORDER: readonly Check[] = ["proof", "tests", "model", "weakening", "contract", "exercise", "request", "coverage"];
@@ -1354,10 +1070,7 @@ export function receiptSummary(receipt: Receipt): ReceiptSummary {
     methods: receipt.stopped === undefined ? methodRows(allEvidence(receipt)) : methodRows({ ...noEvidence.codeEvidence, ...noEvidence.specificationEvidence }),
     notes: grouped(of("holds").filter(({ check }) => check === "coverage")),
     flags: grouped(of("decide")), limits: grouped(of("gap")), opinions,
-    context: [...(receipt.requestContext.clarifications?.length ?? 0) === 0 ? [] : [plural(receipt.requestContext.clarifications?.length ?? 0, "answer", "answers")],
-      ...(receipt.children?.length ?? 0) === 0 ? [] : [plural(receipt.children?.length ?? 0, "subagent", "subagents")],
-      ...(receipt.floorRefusals?.length ?? 0) === 0 ? [] : [`${plural(receipt.floorRefusals?.length ?? 0, "call", "calls")} the floor refused`],
-      ...inherited === 0 ? [] : [`${plural(inherited, "file", "files")} already uncommitted, not this request's`]].join(" · "),
+    context: (inherited === 0 ? [] : [`${plural(inherited, "file", "files")} already uncommitted, not this request's`]).join(" · "),
   };
 }
 
@@ -1368,12 +1081,7 @@ export function methodWidth(methods: readonly SummaryMethod[]): number {
 
 /** Every fact the receipt records, one per line, as its details show them: each method's runs, each path, each reason. */
 export function receiptDetailLines(receipt: Receipt): string[] {
-  // Each unit's base: a commit, or Tesota's snapshot of a folder in no repository, which no one else can fetch.
-  const based = ({ snapshot, base }: Pick<UnitEvidence, "snapshot" | "base">, first: string): string =>
-    `${snapshot === true ? "Tesota's snapshot " : ""}${base?.slice(0, 12) ?? first}`;
-  const from = receipt.units === undefined ? based(receipt, "the first commit")
-    : receipt.units.filter(verified).map((unit) => `${plainName(unit.folder)} ${based(unit, "its first commit")}`).join(", ");
-  return [...receiptLines(receipt), ...requestJudgmentLines(receipt), `From ${from} · Tesota ${receipt.engine}${receipt.model === undefined ? "" : ` · ${receipt.model}`}`];
+  return [...receiptLines(receipt), ...requestJudgmentLines(receipt), `From ${receipt.base?.slice(0, 12) ?? "the first commit"} · Tesota ${receipt.engine}`];
 }
 
 /** The judged request IDs, apart from check evidence and acceptance, including every capacity omission. */
@@ -1381,14 +1089,11 @@ function requestJudgmentLines(receipt: Pick<Receipt, "requestReview">): string[]
   const ids = (runs: readonly number[]): string => runs.length < 2 ? runs.join("")
     : `${runs.slice(0, -1).join(", ")} and ${runs.at(-1)}`;
   const requests = (runs: readonly number[]): string => `${runs.length === 1 ? "request" : "requests"} ${ids(runs)}`;
-  return receipt.requestReview.context.flatMap(({ method, stage, folder, requests: given, omitted, references }) => {
+  return receipt.requestReview.context.flatMap(({ method, stage, folder, requests: given, omitted }) => {
     const judge = stage === "restatement" ? "ClaimCheck blind restatement" : method === "claimcheck" ? "ClaimCheck" : "Open cases";
     const unit = folder === "" ? "" : ` · ${plainName(folder)}`;
     return [`${judge} context: ${given.length === 0 ? "no requests supplied" : requests(given.map(({ run }) => run))}${unit}`,
-      ...omitted.length === 0 ? [] : [`${judge} left out ${requests(omitted)}: context capacity${unit}`],
-      ...(references ?? []).map((reference) => reference.status === "read"
-        ? `${judge} reference: ${reference.source} · third-party context · SHA-256 ${reference.digest}`
-        : `${judge} reference unavailable: ${reference.source}: ${reference.reason}`)];
+      ...omitted.length === 0 ? [] : [`${judge} left out ${requests(omitted)}: context capacity${unit}`]];
   });
 }
 
@@ -1409,8 +1114,7 @@ export function renderReceipt(receipt: Receipt): string {
     ...found.length === 0 ? [] : ["", ...found],
     "", ...receiptSpecificationLines(receipt),
     "", OPINIONS, ...requestReviewLines(receipt), ...groups(summary.opinions),
-    "", "Details", ...receiptDetailLines(receipt), ...receiptChildLines(receipt),
-    ...receiptRefusalLines(receipt), "", ACCEPTANCE].join("\n");
+    "", "Details", ...receiptDetailLines(receipt), "", ACCEPTANCE].join("\n");
 }
 
 export function requestReviewLines(receipt: Pick<Receipt, "requestReview">): string[] {
@@ -1419,11 +1123,9 @@ export function requestReviewLines(receipt: Pick<Receipt, "requestReview">): str
     `Open cases: ${openCases.status}; ${"reason" in openCases ? openCases.reason : `${openCases.cases.length} listed`}`];
 }
 
-export function receiptRequestContextLines(receipt: Pick<Receipt, "requestContext" | "requiredModel">): string[] {
+export function receiptRequestContextLines(receipt: Pick<Receipt, "requestContext">): string[] {
   return ["Request context", ...receipt.requestContext.requests.length === 0 ? ["No request messages recorded."] : [], ...receipt.requestContext.requests.flatMap(({ run, text }) =>
-    [`Request ${run}`, ...text]), ...receipt.requiredModel === undefined ? []
-      : [`Required model: ${inUnit(receipt.requiredModel.selection.folder, receipt.requiredModel.selection.path)}`, `Selected content sha256 ${receipt.requiredModel.selection.contentHash}`],
-    ...receiptClarificationLines(receipt)];
+    [`Request ${run}`, ...text])];
 }
 
 export function receiptSpecificationLines(receipt: Receipt, expanded = true): string[] {
@@ -1432,112 +1134,18 @@ export function receiptSpecificationLines(receipt: Receipt, expanded = true): st
     ...typeof evidence.weakened === "string" ? [`Weakening not checked: ${evidence.weakened}`] : evidence.weakened.flatMap(weakening)];
 }
 
-/** Each subagent the run started, in one line; their ends are neither this receipt's evidence nor acceptance. */
-function childLines(receipt: Pick<Receipt, "children">): string[] {
-  return (receipt.children ?? []).map((child) =>
-    `${child.description}: ${child.outcome}${child.verification === undefined ? "" : `, ${child.verification}`}`
-    + `${!child.writes ? ", read only" : child.branch === undefined ? ", left no change" : `, on branch ${child.branch}`}`
-    + `${child.floorRefusals === undefined ? "" : `, ${plural(child.floorRefusals, "call", "calls")} the floor refused`}`
-    + `${child.unguarded === true ? ", with no guard on its branch" : ""}`
-    + `${child.model === undefined ? "" : ` · ${child.model}`}`);
-}
-
-/** Each call Tesota's floor refused, by tool and why, without what it named, which may be a secret's path. */
-function refusalLines(receipt: Pick<Receipt, "floorRefusals">): string[] {
-  return (receipt.floorRefusals ?? []).map(({ tool, reason }) => `${tool}: ${reason.replace(/^Tesota never allows this: /u, "")}`);
-}
-
-const refusalsHeading = "Refused by Tesota's floor (these calls didn't run; that says nothing of what ran instead)";
-
-/** The floor's refusals as the receipt lists them, apart from its findings and its verdict. */
-export function receiptRefusalLines(receipt: Pick<Receipt, "floorRefusals">): string[] {
-  const lines = refusalLines(receipt);
-  return lines.length === 0 ? [] : ["", refusalsHeading, ...lines.map((line) => `- ${line}`)];
-}
-
-const childrenHeading = "Subagents (each one's receipt covers its own branch, not this change)";
-
-/** The subagents as the receipt lists them, apart from its findings. */
-export function receiptChildLines(receipt: Pick<Receipt, "children">): string[] {
-  const lines = childLines(receipt);
-  return lines.length === 0 ? [] : ["", childrenHeading, ...lines.map((line) => `- ${line}`)];
-}
-
-/** Request context is separate from findings, so it cannot affect evidence counts or verdicts. */
-export function receiptClarificationLines(receipt: Pick<Receipt, "requestContext">): string[] {
-  return (receipt.requestContext.clarifications ?? []).flatMap((clarification) => ["",
-    "Request clarification (operator input, not evidence or acceptance)", ...clarificationText(clarification).split("\n")]);
-}
-
-const markdownText = (text: string): string => text.replace(/[\\`*_{}[\]()#+!|<>~-]/gu, "\\$&");
-
-/**
- * The same receipt as Markdown for chat hosts, built from `details` as the
- * plain text is: the summary as lists, its words escaped so none
- * renders, and the details fenced, so their paths and output are shown as
- * written. The TUI reads the structured details.
- */
-export function renderReceiptMessage(receipt: Receipt): string {
-  const summary = receiptSummary(receipt);
-  const inline = (text: string): string => markdownText(text).replace(/\r?\n/gu, " ");
-  const groups = (list: readonly SummaryGroup[]): string => list.map(({ glyph, title, note }) =>
-    `- ${glyph} ${inline(title)}${note === "" ? "" : ` — ${inline(note)}`}`).join("\n");
-  const found = [...summary.notes, ...summary.flags, ...summary.limits];
-  const details = receiptDetailLines(receipt).join("\n");
-  const fence = "`".repeat(Math.max(3, ...[...details.matchAll(/`+/gu)].map(([run]) => run.length + 1)));
-  const clarifications = receiptRequestContextLines(receipt);
-  const children = childLines(receipt);
-  const refusals = refusalLines(receipt);
-  return ["## Tesota receipt", `Evidence standing: ${receiptStanding(receipt)}\n\n**${inline(summary.counts)}**`,
-    clarifications.map((line) => `> ${markdownText(line)}`).join("\n"), "**Code evidence**",
-    summary.methods.filter(({ method }) => method !== "Contracts").map(({ glyph, method, text }) => `- ${glyph} **${method}** — ${inline(text)}`).join("\n"),
-    ...found.length === 0 ? [] : [groups(found)],
-    receiptSpecificationLines(receipt).map((line) => `> ${markdownText(line)}`).join("\n"),
-    `**${OPINIONS}**\n\n${requestReviewLines(receipt).map(inline).join("\n")}\n${groups(summary.opinions)}`,
-    `**Details**\n\n${fence}text\n${details}\n${fence}`,
-    ...children.length === 0 ? [] : [[markdownText(childrenHeading), ...children.map((line) => `- ${markdownText(line)}`)].join("\n")],
-    ...refusals.length === 0 ? [] : [[markdownText(refusalsHeading), ...refusals.map((line) => `- ${markdownText(line)}`)].join("\n")],
-    ACCEPTANCE,
-  ].join("\n\n");
-}
-
-/** A stopped run's inventory: each path it left changed, or why it could not be read, and what its captures left out. */
+/** A stopped run's inventory: each path it left changed, or why it could not be read. */
 function leftLines(receipt: Receipt): string[] {
-  return (receipt.units ?? [{ ...receipt, folder: "" }]).flatMap((unit) => [
-    ...typeof unit.changed === "string"
-      ? [`  not read      what ${unit.folder === "" ? "the run" : plainName(unit.folder)} left changed: ${unit.reason ?? "Git could not tell"}`]
-      : unit.changed.map(({ path, blob }) => `  left changed  ${inUnit(unit.folder, path)}${blob === null ? " (deleted)" : ""}`),
-    ...unit.endState?.status === "unknown" && typeof unit.changed !== "string"
-      ? [`  not captured  the run's end: ${unit.endState.reason}; listed is every path that differs from the base`] : [],
-    ...unit.unmeasured.map(({ path, reason }) => `  not measured  ${inUnit(unit.folder, path)}: ${reason}`),
-    ...(unit.tooLarge ?? []).map((path) => `  not measured  ${inUnit(unit.folder, path)}: Tesota's snapshot left it out for its size`)]);
+  return typeof receipt.changed === "string" ? [`  not read      what the run left changed: ${receipt.reason ?? "Git could not tell"}`]
+    : receipt.changed.map(({ path, blob }) => `  left changed  ${path}${blob === null ? " (deleted)" : ""}`);
 }
 
-/**
- * The receipt recovery records for a run whose process ended before it
- * settled: nothing verified it, and since no inventory of what it
- * left was saved, what changed is unknown; the files on disk when the
- * session opens again need not be what the run left.
- */
-export function interruptedReceipt(run: Pick<Receipt, "repository" | "base" | "startedAt" | "settledAt" | "engine" |
-  "requestContext" | "children" | "floorRefusals" | "externalEffects" | "requiredModel">): Receipt {
-  return { version: 3, ...run, requestReview: noRequestReview, ...noEvidence, changed: "unreadable", lines: "unreadable",
-    stopped: "the session ended before Tesota verified this run, so no check ran; change attribution is unknown, "
-      + "and the files on disk now may not be what the run left. A new request verifies the current content",
-    reason: "no inventory of what the run left was saved before its process ended" };
-}
-
-/** Shared evidence wording for terminal text and chat Markdown. */
+/** The receipt's evidence lines, as its details show them. */
 function receiptLines(receipt: Receipt): string[] {
-  const external = externalFindings(receipt.externalEffects ?? []).flatMap(({ label, subject, detail, more }) =>
-    [`  not verified  ${label}: ${subject}: ${detail}`, ...more.map((line) => `                ${line}`)]);
-  if (receipt.stopped !== undefined) return [`  not verified  this request's changes: ${receipt.stopped}`, ...leftLines(receipt), ...external];
-  return [...receipt.unresolvedQuestion === undefined ? [] : [`  incomplete    ${receipt.unresolvedQuestion}`],
-  ...receipt.units === undefined ? unitLines(allEvidence(receipt)) : receipt.units.flatMap((unit) => verified(unit)
-    ? unitLines(fromFolder(unit)) : [`  not verified  ${plainName(unit.folder)}: ${plainReason(unit)}`]),
-  // One row for the whole change, every repository's lines together, last: it sums up the diff, not the evidence.
+  if (receipt.stopped !== undefined) return [`  not verified  this request's changes: ${receipt.stopped}`, ...leftLines(receipt)];
+  return [...unitLines(allEvidence(receipt)),
+  // One row for the whole change, last: it sums up the diff, not the evidence.
   ...linesRow(allEvidence(receipt).lines),
-  ...external,
   ...comparisonParts(receipt).flatMap(({ run, contracts }) => claimcheckLines(run, contracts)),
   ...openCaseLines(receipt.requestReview.openCases)];
 }
@@ -1577,7 +1185,6 @@ function unitLines(receipt: UnitEvidence): string[] {
     ...receipt.unverified.map((path) => (tested
       ? `  not proved    ${path}: no proof covers it; the project's commands pass with it`
       : `  not verified  ${path}: no verifier covers it`)),
-    ...(receipt.tooLarge ?? []).map((path) => `  not verified  ${path}: too large for Tesota's snapshot, which left it out`),
   ];
   // A change of comments alone leaves nothing to list; the receipt says so rather than ending empty.
   const nothing = listed.length === 0 && receipt.commentsOnly === true

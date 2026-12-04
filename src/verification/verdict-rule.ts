@@ -30,14 +30,6 @@ export function reviewStatus(total: number, completed: number, partial: number, 
   return "not_run";
 }
 
-/** Unverified external effects prevent an overall verified or unchanged claim, preserving a known failure. */
-//@ ensures effects > 0 && standing !== "failed" ==> \result === "incomplete"
-//@ ensures effects <= 0 || standing === "failed" ==> \result === standing
-export function externalStanding(standing: "verified" | "incomplete" | "failed" | "unverified" | "unchanged", effects: number):
-  "verified" | "incomplete" | "failed" | "unverified" | "unchanged" {
-  return effects > 0 && standing !== "failed" ? "incomplete" : standing;
-}
-
 /**
  * How many findings need the operator: only those the checks established,
  * so a model's opinion never counts, however it reads. The receipt is clean
@@ -56,24 +48,6 @@ export function decisions(standings: readonly Standing[]): number {
     k = k + 1;
   }
   return count;
-}
-
-/**
- * Whether a summary of one check's findings must say how many of them hold,
- * as in "Contract strong (1 of 4)": some finding of that check needs the
- * operator or is a gap, so its label alone would read as if every one held.
- * A model's opinion is never evidence either way.
- */
-//@ ensures \result <==> exists(k: nat, k < standings.length && (standings[k] === "decide" || standings[k] === "gap"))
-export function partlyHolds(standings: readonly Standing[]): boolean {
-  let k = 0;
-  while (k < standings.length) {
-    //@ invariant 0 <= k && k <= standings.length
-    //@ invariant !exists(j: nat, j < k && (standings[j] === "decide" || standings[j] === "gap"))
-    if (standings[k] === "decide" || standings[k] === "gap") return true;
-    k = k + 1;
-  }
-  return false;
 }
 
 /**
@@ -146,7 +120,7 @@ export function checkEnd(kind: "proof" | "command" | "model", stale: boolean, ou
 }
 
 /**
- * The process result an exported receipt states (`tesota receipt --json`),
+ * The process result an exported receipt states (`tesota verify --json`),
  * from the values the agentic process evidence proposal defines for
  * `predicate.result`: `CANCELLED` ("stopped before completion") when the
  * run stopped before Tesota verified it; otherwise `COMPLETED` ("finished

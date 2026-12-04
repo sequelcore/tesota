@@ -315,17 +315,6 @@ it.each(["", "packages"])("names the wrapped member fallback under workspace roo
   expect(exercise?.reason).toMatch(/by the whole check, `cd packages\/web && bun run (check|test)`/u);
 }, 60_000);
 
-it("names the real packages/core wrapper instead of probing its tests with root Vitest (#638)", async () => {
-  const root = process.cwd();
-  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-  const path = "packages/core/tests/extension.test.ts";
-  // Stop before launching the engine's full check; this covers real discovery and fallback reporting.
-  const [exercise] = await exerciseTests(root, base, [path], [path], suggestChecks(root), AbortSignal.abort());
-  expect(exercise).toMatchObject({ sensitivity: "unknown" });
-  expect(exercise?.reason).toContain("by the whole check, `cd packages/core &&");
-  expect(exercise?.reason).toContain("test script `bun scripts/tests.ts` cannot be probed per file");
-});
-
 it("does not credit a test added to a project with no tests when the test itself cannot run", async () => {
   const { root, base } = noTests();
   writeFileSync(join(root, "math.test.ts"), `${addTest}test("broken", () => {\n`);

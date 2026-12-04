@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import manifest from "../package.json" with { type: "json" };
 import { runCli } from "../src/cli.js";
-import { testedProject, useGateHarness } from "./gate-harness.js";
+import { testedProject, useSettleHarness } from "./settle-harness.js";
 
-useGateHarness();
+useSettleHarness();
 
 /** `tesota` with `args` in `cwd`, and what it wrote. */
 async function tesota(args: string[], cwd = process.cwd()): Promise<{ code: number; out: string; error: string }> {

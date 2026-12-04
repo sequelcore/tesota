@@ -5,7 +5,7 @@ const files = (names: readonly string[]) => names.map((name) => `tests/${name}`)
 
 export default defineConfig({
   test: {
-    setupFiles: ["tests/isolated-home.ts", "tests/host.ts"],
+    setupFiles: ["tests/isolated-home.ts"],
     // Many tests run Git and child processes; in the parallel suite on Windows one that takes 1.4 s alone took over 5 s.
     testTimeout: 30_000,
     hookTimeout: 30_000,

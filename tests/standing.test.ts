@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandFinding, type ModelResult, modelFinding, noEvidence, proofFinding, type Receipt, receiptDetailLines, receiptFindings, receiptStanding, receiptSummary,
+import { commandFinding, type ModelResult, modelFinding, proofFinding, type Receipt, receiptDetailLines, receiptFindings, receiptStanding, receiptSummary,
   receiptTone, renderReceipt } from "../src/receipt.js";
 import type { Evidence } from "../src/evidence.js";
 import { modelOutcome } from "../src/verification/model-rule.js";
@@ -95,7 +95,6 @@ describe("the receipt's standing (#668)", () => {
         codeEvidence: { ...tested.codeEvidence, exercises: [{ ...noticing, sensitivity: "passes_on_base" }] }
     })).toBe("incomplete");
     expect(receiptStanding({ ...tested, stopped: "the operator stopped the run" })).toBe("incomplete");
-    expect(receiptStanding({ ...tested, unresolvedQuestion: "Which behavior?" })).toBe("incomplete");
   });
 
   // A check that couldn't run, or whose evidence is stale, is a gap: `failed` means a check ran and showed the change wrong.
@@ -148,19 +147,6 @@ describe("the receipt's standing (#668)", () => {
     expect(receiptStanding({ ...provedAdd,
         codeEvidence: { ...provedAdd.codeEvidence, models: [model("operator", "timed_out")] }
     })).toBe("incomplete");
-    // Nor while a decision is pending, as an unresolved question is.
-    for (const receipt of [{ ...tested,
-        codeEvidence: { ...tested.codeEvidence, proofs: [noDafny] }
-    }, { ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, tests: [timedOut] }
-    }, { ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, tests: [staleTest] }
-    },
-      { ...provedAdd,
-          codeEvidence: { ...provedAdd.codeEvidence, models: [model("operator", "not_started")] }
-    }]) {
-      expect(receiptStanding({ ...receipt, unresolvedQuestion: "Which behavior?" })).toBe("incomplete");
-    }
   });
 
   it("is failed when a test fails, a proof does not hold, or a model breaks a rule", () => {
@@ -202,9 +188,6 @@ describe("the receipt's standing (#668)", () => {
       expect(receiptStanding({ ...unprovedAdd,
           codeEvidence: { ...unprovedAdd.codeEvidence, models: [unchecked] }
     }), `${unchecked.run} ${unchecked.verdict}`).toBe("unverified");
-      expect(receiptStanding({ ...provedAdd, unresolvedQuestion: "Which behavior?",
-          codeEvidence: { ...provedAdd.codeEvidence, models: [unchecked] }
-    })).toBe("incomplete");
       expect(modelFinding(unchecked), `${unchecked.run} ${unchecked.verdict}`).toMatchObject({ standing: "gap" });
       expect(modelFinding(unchecked).failed).toBeUndefined();
     }
@@ -301,21 +284,6 @@ describe("the receipt's standing (#668)", () => {
     expect(summary.counts).toContain("1 verification limit");
     expect(summary.tone).toBe("warning");
     expect(summary.limits).toContainEqual(expect.objectContaining({ items: ["src/add.ts"] }));
-  });
-
-  it("reads each unit of a folder of repositories on its own", () => {
-    const known = { status: "known", head: null } as const;
-    const unit = { ...noEvidence, repository: true, base: null, startState: known, endState: known };
-    const { changed } = tested;
-    const { tests, exercises, unverified } = tested.codeEvidence;
-    const units = { ...emptyReceipt, repository: false, units: [{ ...unit, folder: "app", changed,
-        codeEvidence: { ...unit.codeEvidence, tests, exercises, unverified }
-    }] };
-    expect(receiptStanding(units)).toBe("verified");
-    // The other unit's file is unproved and has no test of its own: app's test says nothing of it.
-    expect(receiptStanding({ ...units, units: [...units.units, { ...unit, folder: "web", changed: [blob("page.ts")],
-        codeEvidence: { ...unit.codeEvidence, unverified: ["page.ts"] }
-    }] })).toBe("incomplete");
   });
 });
 

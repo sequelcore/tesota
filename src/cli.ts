@@ -1,7 +1,5 @@
 #!/usr/bin/env bun
 import manifest from "../package.json" with { type: "json" };
-import { checkShell } from "./check-shell.js";
-import { provideHost } from "./host.js";
 import { type Output, verifyCommand, verifyUsage } from "./verify.js";
 
 /** The `tesota` command: `verify`, its version and its help. */
@@ -24,23 +22,44 @@ export async function runCli(args: readonly string[], cwd: string, write: Output
     write.out(usage);
     return 0;
   }
-  if (command === "verify") {
-    provideHost({ version: manifest.version, keyText: (action) => action, verificationModels: () => ({}), checksTrusted: () => false,
-      // `tesota verify` settles against a commit and never snapshots a folder, the one step that takes this lock.
-      withLockWhile: (_path, work) => work(), shellConfig: checkShell });
-    return verifyCommand(rest, cwd, write, signal);
-  }
+  if (command === "verify") return verifyCommand(rest, cwd, write, signal);
   write.error(`${command === undefined ? "No command given." : `Unknown command ${command}.`}\n${usage}`);
   return 2;
 }
 
+/**
+ * A binary embeds LemmaScript and tla-ts rather than finding them on disk, so
+ * the verifier runs each as `tesota __lsc` or `tesota __tla-ts`
+ * (`lemmascript-verifier.ts`, `model-check.ts`). Each reads its arguments
+ * from `process.argv` as it loads and sets the exit code itself.
+ */
+async function embeddedTool(name: "__lsc" | "__tla-ts", args: readonly string[]): Promise<void> {
+  process.argv = [process.argv[0] ?? "", name === "__lsc" ? "lsc" : "tla-ts", ...args];
+  if (name === "__lsc") {
+    // @ts-expect-error -- LemmaScript ships its command without types; it is loaded only to run.
+    await import("lemmascript/tools/dist/lsc.js");
+    return;
+  }
+  // @ts-expect-error -- tla-ts ships its command runner without types; Tesota's patch exports it only to run.
+  const { runCli: runTlaTs } = await import("tla-ts/run") as { runCli: () => Promise<void> };
+  await runTlaTs();
+}
+
 if (import.meta.main) {
-  // An interrupt stops verification and the processes it started; the receipt then says it stopped.
-  const stop = new AbortController();
-  process.once("SIGINT", () => { stop.abort(); });
-  runCli(process.argv.slice(2), process.cwd(), { out: (text) => { process.stdout.write(text); }, error: (text) => { process.stderr.write(text); } },
-    stop.signal).then((code) => { process.exitCode = code; }, (error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === "__lsc" || command === "__tla-ts") {
+    embeddedTool(command, rest).catch((error: unknown) => {
+      console.error(error);
+      process.exitCode = command === "__lsc" ? 1 : 255;
+    });
+  } else {
+    // An interrupt stops verification and the processes it started; the receipt then says it stopped.
+    const stop = new AbortController();
+    process.once("SIGINT", () => { stop.abort(); });
+    runCli(process.argv.slice(2), process.cwd(), { out: (text) => { process.stdout.write(text); }, error: (text) => { process.stderr.write(text); } },
+      stop.signal).then((code) => { process.exitCode = code; }, (error: unknown) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
+  }
 }

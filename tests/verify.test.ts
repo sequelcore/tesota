@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { verifyCommand } from "../src/verify.js";
-import { commit, git, priceTest, repository, testedProject, useGateHarness, write } from "./gate-harness.js";
+import { commit, git, priceTest, repository, testedProject, useSettleHarness, write } from "./settle-harness.js";
 
-useGateHarness();
+useSettleHarness();
 
 /** `tesota verify` in `root` with `args`, and what it wrote. */
 async function verify(root: string, ...args: string[]): Promise<{ code: number; out: string; error: string }> {
