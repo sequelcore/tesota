@@ -1,16 +1,17 @@
 # Tesota
 
-Instructions for agents contributing to Tesota, whose `tesota verify`
-settles a change into a receipt. Keep changes scoped to the issue being
-worked on.
+Instructions for agents contributing to Tesota, a verification tool for
+the coding agents people already use: `tesota verify` checks a diff and
+writes a receipt. Keep changes scoped to the issue being worked on.
 
 ## Where things are
 
 - `src/` holds the `tesota` command (`src/cli.ts`) and the verification
   it runs; `src/settle.ts` settles a diff into a receipt.
-- Tesota builds no sandbox, contains no verifier, and has no surface
-  beyond the terminal. A verifier Sequel maintains lives in its own
-  package and is adopted as [docs/development.md](docs/development.md#adding-a-verifier) says.
+- Tesota runs no agent, calls no model, builds no sandbox and contains no
+  verifier. A verifier Sequel maintains lives in its own package and is
+  adopted as [docs/development.md](docs/development.md#adding-a-verifier)
+  says.
 - Read [docs/README.md](docs/README.md) for the map of the documentation,
   and the page a change touches before changing it.
 - Read [ROADMAP.md](ROADMAP.md) for principles and non-goals.
@@ -22,7 +23,7 @@ worked on.
 - Run `bun run check` for types, tests and lint; `bun run formal:check`
   when a proved rule changed; and `git diff --check`.
 - Give new or changed pure decision and calculation functions whose rule
-  can be stated precisely, such as permission and budget checks,
+  can be stated precisely, such as a test's origin or a model's staleness,
   LemmaScript `//@` specifications taken from the requirement, and prove
   them with `lsc check --backend=dafny` (see
   `src/verification/check-origin-rule.ts`).
@@ -35,16 +36,14 @@ worked on.
   capabilities, not structure: until the first stable release, refactor a
   weak structure now instead of keeping it for compatibility, with a check
   that proves behavior didn't change.
-- A user's own team and model choices are their configuration, not a
-  default, and need no measurement.
 - Decide from facts every Git repository has, such as ancestry, refs other
   than the current branch and commit dates. Never assume a remote name, a
   branch name or when people commit: users work in many ways.
-- Tesota is a local harness, even on a server. Before adding per-session
-  environments, copies or eager setup, check how local harnesses such as
-  Claude Code, Codex CLI and Gemini CLI handle the same need.
-- Keep credentials, personal state, provider routing and execution
-  permissions out of instruction Markdown. Technical integration contracts
+- Tesota runs where the change is: on a laptop, for an agent's hook, or
+  in CI. Before adding copies of the checkout or eager setup, check what
+  the checks need and what CI runners already provide.
+- Keep credentials, personal state and execution permissions out of
+  instruction Markdown. Technical integration contracts
   belong in docs; effective restrictions belong in code and configuration.
 - Keep check evidence apart from human acceptance.
 

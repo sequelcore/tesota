@@ -2,7 +2,7 @@
   "name": "tesota",
   "version": "0.1.0-alpha.10",
   "private": true,
-  "description": "A coding agent that checks its code, challenges its specs, and flags where they may miss your request.",
+  "description": "Checks what your coding agent changed, and writes a receipt that says what was proved, what was tested, and what nothing checked.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {

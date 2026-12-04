@@ -27,34 +27,25 @@ Bun or a checkout.
 
 | Tool | For |
 | --- | --- |
-| [Git](https://git-scm.com) | Verification. Without it the agent still works, but nothing it changes is verified |
+| [Git](https://git-scm.com) | Everything: Tesota measures a change from a base commit |
 | [Dafny 4](https://dafny.org), which the install script adds with `dafny` ([how](../reference/installation.md#tools)) | Proving contracts |
 | [Quint](https://quint-lang.org), with Java 21 or newer | Quint models. TLA+ models need nothing: Tesota includes tla-ts |
 
-Tests run with your project's own tools. Then ask Tesota what's missing:
+Tests run with your project's own tools. A check whose tool is missing is
+reported as not run, never as passed.
+
+## Verify a change
+
+In your repository, with the change in your checkout, committed or not:
 
 ```sh
-tesota doctor
+tesota verify --base origin/main
 ```
 
-It prints the command to install each missing tool, and changes nothing
-itself.
+It runs every check that applies to what differs from `origin/main` and
+prints the receipt. [Receipts](../guides/receipts.md) covers pull requests,
+CI and exit codes.
 
-## Sign in
-
-In your project:
-
-```sh
-tesota
-```
-
-Type `/login` to sign in to a provider, then `/model` to pick a model. A
-Claude plan runs through your own Claude Code; see [Models](../guides/models.md).
-
-Versions, platforms, provenance, API keys and uninstalling are in
+Versions, platforms, provenance and uninstalling are in
 [Installation](../reference/installation.md). To run from a checkout, see
 [Development](../development.md#set-up).
-
-## Next
-
-[Your first session](first-session.md).

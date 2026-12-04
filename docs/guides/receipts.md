@@ -1,41 +1,35 @@
 # Receipts
 
-A receipt is what a run proved, tested, couldn't verify and may have
-weakened, kept with the session. `tesota receipt` writes the last one for a
-pull request or for CI.
+A receipt is what a change proved, tested, couldn't verify and may have
+weakened. `tesota verify` writes one for everything in your checkout that
+differs from a base commit, committed or not.
 
-When you answered the agent's questions, the receipt keeps those answers
-as request context, separate from evidence and acceptance. The shell shows
-their count; Ctrl+O expands the questions, choices you selected and your
-text. Exported Markdown and JSON retain this context too.
+```sh
+tesota verify --base origin/main
+tesota verify --base "$(git merge-base origin/main HEAD)" --json
+```
+
+Every check runs in one pass. A failure is recorded, never retried.
+Tesota calls no model, so the receipt's request review says contract
+comparison and open cases are off. The receipt records
+`attribution: "diff"`: the change is everything that differs from the
+base.
+
+Checks declared in `.tesota/checks.json` run only as the base commits
+them. A change that edits the declaration is flagged, and its declared
+checks don't run.
 
 Receipt v3 separates code evidence, mechanical specification evidence and
-request review. The last is always labeled as a model's opinion, including
-when it was disabled or could not run. A reported mismatch can coexist with
-passing checks; acceptance remains with the reviewer.
-
-## Model graph previews
-
-When a run checked a TLA+ [design model](model-checking.md), the receipt
-previews the states TLC reached, and `/graph` opens them full-screen. A
-Quint check has no graph preview.
-[Model checking](model-checking.md#see-what-tlc-explored) covers the viewer
-and the browser page.
+request review. The receipt ends by saying it is check evidence, not a
+reviewer's acceptance.
 
 ## For a pull request
 
-Commit the change, then, in the folder where the session ran:
+Without `--json`, `tesota verify` writes Markdown for the pull request's
+description or a comment: the commit and its base, what was proved and
+tested, and what needs a reviewer.
 
-```sh
-tesota receipt
-```
-
-It writes Markdown for the pull request's description or a comment: the
-commit and its base, the model, the session, what was proved and tested,
-and what needs a reviewer. It ends by saying the receipt is check
-evidence, not a reviewer's acceptance.
-
-It also checks the receipt against the commit:
+It also checks the receipt against the commit `HEAD` names:
 
 - **Stale evidence:** a proof or a test run whose files the commit no
   longer holds as they were checked.
@@ -44,31 +38,11 @@ It also checks the receipt against the commit:
 
 ## For CI
 
-```sh
-tesota receipt --json
-```
-
-It writes the same receipt as an unsigned
+With `--json`, `tesota verify` writes the receipt as an unsigned
 [in-toto Statement](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md)
 about the commit `HEAD` names, with the receipt as its predicate.
 [Receipt v3](../receipt-v3.md) specifies every field. Older formats are
-refused explicitly; their original JSON and specifications remain intact.
-
-## Without an agent
-
-```sh
-tesota verify --base origin/main
-tesota verify --base "$(git merge-base origin/main HEAD)" --json
-```
-
-`tesota verify` verifies the checkout as it stands, committed or not,
-against the commit `--base` names, and writes its receipt as Markdown, or
-with `--json` as the Statement above. Every check runs in one pass and
-nothing goes back to an agent. It calls no model, so contract comparison
-and open cases are off. Checks declared in `.tesota/checks.json` run only
-as the base commits them: a change that edits the declaration is flagged
-and its checks don't run. The receipt records `attribution: "diff"`: the
-change is everything that differs from the base.
+refused explicitly.
 
 | Exit | Meaning |
 | --- | --- |
@@ -76,32 +50,32 @@ change is everything that differs from the base.
 | 1 | A check failed |
 | 2 | Usage error |
 | 3 | Could not verify: a gap, a flag that needs a reviewer, a missing base commit, or no change |
+| 130 | Stopped with Ctrl+C; the receipt says what was interrupted |
 
 With `--json`, stdout holds the Statement or nothing: a receipt that is
 neither completed nor failed goes to stderr as Markdown, with exit 3.
+
+A job that fails on anything but exit 0 makes the receipt a required
+check. In GitHub Actions, check out the full history so the base commit
+is there:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- run: tesota verify --base "origin/${{ github.base_ref }}" --json > receipt.json
+```
+
+The job needs the [tools](../reference/installation.md#tools) your checks
+use, such as Dafny for proofs.
 
 ## Who is accountable
 
 Both forms name who is accountable: Git's `user.email`, or
 
 ```sh
-tesota receipt --owner octocat
+tesota verify --base origin/main --owner octocat
 ```
-
-## Which receipt it writes
-
-The last receipt of the newest session that worked in this folder and
-finished its run. A run cut off before it ended counts for nothing. In a
-session's own worktree, run it there.
-
-`tesota receipt` writes nothing when:
-
-- no session here ended with a receipt;
-- the run ended, or you stopped it, before Tesota finished verifying it;
-- the receipt came from a run outside Git, whose base no one else can
-  fetch;
-- the folder holds several repositories: run it in the repository of the
-  pull request, and it writes that repository's part.
 
 ## Related
 

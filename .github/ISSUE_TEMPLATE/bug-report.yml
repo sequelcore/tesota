@@ -42,20 +42,16 @@ body:
     validations:
       required: true
   - type: input
-    id: terminal
+    id: command
     attributes:
-      label: Terminal
-      placeholder: Ghostty, WezTerm, Windows Terminal
-  - type: input
-    id: model
-    attributes:
-      label: Model
-      description: The model the session ran on, as `provider/model`, from `/model` or the footer.
+      label: Command
+      description: The `tesota verify` command you ran.
+      placeholder: tesota verify --base origin/main
   - type: textarea
     id: receipt
     attributes:
-      label: Receipt or session
+      label: Receipt
       description: |
-        If the bug is in a run, paste its receipt, or the relevant part of the session file.
+        The receipt `tesota verify` wrote, or the relevant part of it.
         Check it for private code and secrets first.
       render: text

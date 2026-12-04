@@ -1,12 +1,11 @@
 # Receipt v3
 
-The canonical JSON stored with a session and exported by `tesota receipt
---json`. Version 3 separates code checks, mechanical specification checks and
+The canonical JSON that `tesota verify --json` exports. Version 3 separates code checks, mechanical specification checks and
 model opinions. None records human acceptance.
 
 ## Format
 
-New writers emit `version: 3`. Terminal, Markdown and JSON use the same record.
+New writers emit `version: 3`. Markdown and JSON use the same record.
 The exported in-toto Statement names this page as its `predicateType`.
 Unsupported versions, including v2, receive an explicit refusal. Original
 v2 JSON retains its [v2 specification](receipt-v2.md); it is never relabeled,
@@ -17,56 +16,22 @@ migrated or reconstructed by current readers.
 | Field | Meaning |
 | --- | --- |
 | `version` | `3` |
-| `repository`, `snapshot`, `tooLarge`, `reason` | Git/snapshot provenance, excluded paths or unavailable-measurement reason |
-| `base` | Admission commit/snapshot, or null before the first commit |
+| `repository`, `reason` | Whether the checkout is a Git repository, or why nothing could be measured |
+| `base` | The commit the change is measured from, or null before the first commit |
 | `startedAt`, `settledAt` | ISO 8601 timestamps |
-| `engine`, `model` | Tesota version and session provider/model when known |
-| `stopped`, `unresolvedQuestion` | Interrupted-run reason or remaining question |
-| `requiredModel` | Optional operator-selected model identity and its check state |
+| `engine` | Tesota version |
+| `stopped` | Why verification stopped before it finished |
 | `changed` | Each changed path and final Git blob ID; null for deletion; `unreadable` when unknown |
 | `lines` | Added/removed implementation, test and other lines, binary/generated paths; or `unreadable` |
-| `inherited`, `unmeasured` | Unchanged dirty admission paths, and paths whose content could not be measured |
-| `startState`, `endState` | Observed history/attribution state, including unknown reasons |
-| `attribution` | `diff` when the caller states that the change is everything that differs from `base` (`tesota verify`); no history attribution applies, and `startState` and `endState` are absent |
+| `inherited`, `unmeasured` | Unchanged paths already dirty at the base, and paths whose content could not be measured; `tesota verify` writes both empty |
+| `startState`, `endState` | Observed history/attribution state, including unknown reasons; absent with `attribution` |
+| `attribution` | `diff`: the change is everything that differs from `base` |
 | `commentsOnly` | True when only comments/blank lines changed |
-| `units` | Workspace units, each with folder, base, metadata and code/specification groups |
-| `children` | Child sessions/outcomes, evidence about their own branches only |
-| `floorRefusals` | Calls refused before execution, not evidence about allowed calls |
-| `externalEffects` | Potential external writes, with server/tool/call and argument digest; persistence remains unverified |
 
-Paths inside a unit are relative to it. Workspace mechanical records live in
-its units; the root retains the admitted plan. Blob identities, checked-content hashes and
-staleness retain their meanings. Export reports checked content that no longer
-matches the commit and paths changed after settlement. A stopped receipt is an
-inventory, never a verification pass.
-
-### Required model
-
-`requiredModel` holds `{selection, state}` when the session selected a model
-with `--require-model`. `selection` records its project `folder`, model `path`,
-ordered input `files` and their `contentHash`. Paths are relative to that
-project; the folder is relative to the session. The hash uses the same
-path/content SHA-256 binding as check evidence. Covered implementation files
-are excluded from this fixed identity.
-
-The option works in the terminal and print mode:
-
-```sh
-tesota --require-model models/Counter.tla
-tesota -p --require-model models/Counter.tla "Update the implementation"
-```
-
-`state` is `checked` only when the selected inputs are unchanged and their
-current model check and every declared fault completed successfully.
-`changed` means a selected input was replaced or removed. `unchecked` means
-the selected check remains incomplete, including a stopped run. The latter
-two states are receipt gaps; a passing replacement cannot satisfy the original
-selection. No selection is inferred from historical requests without one.
-
-The selection is retained in the request journal across compaction, follow-ups
-and resume. A new session explicitly selects revised inputs. It covers the
-model, its configuration and its declared fault files/configurations; it does
-not pin transitive imports or establish model/implementation conformance.
+Blob identities, checked-content hashes and staleness retain their
+meanings. The Markdown receipt reports checked content that no longer
+matches the commit and paths changed after the receipt. A stopped receipt
+is an inventory, never a verification pass.
 
 ## Code evidence
 
@@ -79,7 +44,7 @@ not pin transitive imports or establish model/implementation conformance.
 | `unheaded` | Changed design-model files without a model header |
 | `unverified` | Paths no proof covers; measured test exercise can separately cover one |
 | `uncovered` | Changed lines outside proof coverage |
-| `checksAtStart` | Admission plan; absent when none was recorded |
+| `checksAtStart` | The checks planned at the start; absent when none was recorded |
 
 Proof [Evidence](receipt-v2.md#evidence), model results and changed-line leaf
 fields retain their existing documented meanings. A passing proof establishes
@@ -121,7 +86,7 @@ and confirmation surround the measurement. Missing imports, setup/runtime
 errors, empty suites, skipped tests, unavailable reports and exhausted limits
 grant no credit. Added sources that cannot load when absent may remain
 unmeasured. A shared 120-second allowance covers source setup/measurement per
-repository/request, including repairs; cancellation cleanup is awaited afterward.
+repository; cancellation cleanup is awaited afterward.
 One path's credit gives none to another, and stale evidence loses credit.
 Sensitivity is neither intent correctness nor full coverage.
 
@@ -142,16 +107,16 @@ classified proof result.
 
 ## Request context
 
-`requestContext.requests` retains `{run, text}` for original requests and their
-ordered operator messages. Optional `clarifications` retains submitted
-questions, choices and text. This context is separate from evidence, model
-output, execution permission and acceptance.
+`requestContext.requests` holds `{run, text}` records of what was asked.
+`tesota verify` writes it empty. This context is separate from evidence,
+model output, execution permission and acceptance.
 
 ## Request review
 
 `requestReview.kind` is `model_opinion`. Its members are `contractComparison`,
 `openCases` and stage-specific `context`. Opinions never affect mechanical
-standing, required decisions, repairs or continuation.
+standing or required decisions. `tesota verify` calls no model: it writes
+contract comparison and open cases as `disabled`, with their reason.
 
 ### Contract comparison
 
@@ -181,7 +146,7 @@ timeout, capacity omissions and unusable responses remain stated reasons.
 Open cases are `{status: "listed", model, cases}` with `{input, outcomes}`
 cases, or `{status: "not_run" | "disabled", reason, model?}`. Listed-empty
 means only that the model listed none. The lister receives supplied request
-context/references, not the agent's change.
+context/references, not the change.
 
 Each context record retains `method`, `stage`, model when known, `folder`,
 verbatim whole `requests` supplied, `omitted` request IDs and available
@@ -195,7 +160,7 @@ reported as reviewed; historical missing context stays unknown.
 
 Human-readable receipts show request context, code evidence, specification
 evidence and visible `Request review — model opinion` status, including
-disabled, unavailable and empty outcomes. Terminal details can fold.
+disabled, unavailable and empty outcomes.
 
 `Evidence standing` is mechanical: `verified`, `incomplete`, `failed`,
 `unverified` or `unchanged`. Verified requires current passing evidence for

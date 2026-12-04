@@ -1,5 +1,9 @@
 # Reuse project trust and recorded reads
 
+**Superseded in part, 2026-12-03:** written for Tesota's agent. Only
+`tesota verify` remains, so what this says about runs, sessions, trust in
+the terminal, issue context and model review no longer applies.
+
 **Status:** Proposed; implementation authorized, human acceptance pending.
 **Date:** 2026-11-01. **Owner:** Tesota's operator.
 

@@ -93,9 +93,9 @@ on each pull request.
 
 A release is a GitHub Release of the binaries, published by the binaries
 workflow from a tag, never from a machine. Until the first stable release,
-versions are `0.1.0-alpha.<n>` prereleases. A fix that stops sessions,
-loses work, makes the receipt claim more than it observed, or crosses a
-permission or security boundary ships on its own.
+versions are `0.1.0-alpha.<n>` prereleases. A fix that makes the receipt
+claim more than it observed, leaves a check's process running, or crosses
+a security boundary ships on its own.
 
 1. Set `<version>` in [package.json](../package.json), date its
    section in [CHANGELOG.md](../CHANGELOG.md), and merge to `dev`.
@@ -191,10 +191,9 @@ The docs are for people and agents alike.
 | Installing | [Get started](get-started/install.md) |
 | Using a feature | [Guides](README.md#guides) |
 | How it's built, and why | [Concepts](README.md#concepts) |
-| Exact commands, keys, files and rules | [Reference](README.md#reference) |
+| Exact commands, files and rules | [Reference](README.md#reference) |
 | The receipt's format | [Receipt v3](receipt-v3.md); preserve the historical [v2](receipt-v2.md) path and meanings |
 | Direction and non-goals | [Roadmap](../ROADMAP.md) |
-| How the terminal looks, and why | [DESIGN.md](../DESIGN.md) |
 | What each release changed | [Changelog](../CHANGELOG.md) |
 | Building and testing Tesota | This page |
 | Instructions for agents working on Tesota | [AGENTS.md](../AGENTS.md) |
