@@ -6,8 +6,7 @@ On macOS or Linux:
 curl -fsSL https://raw.githubusercontent.com/sequelcore/tesota/main/install.sh | sh
 ```
 
-On Windows, in PowerShell, ideally inside [Windows Terminal](https://aka.ms/terminal)
-(`winget install Microsoft.WindowsTerminal`):
+On Windows, in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/sequelcore/tesota/main/install.ps1 | iex
@@ -27,34 +26,26 @@ Bun or a checkout.
 
 | Tool | For |
 | --- | --- |
-| [Git](https://git-scm.com) | Verification. Without it the agent still works, but nothing it changes is verified |
+| [Git](https://git-scm.com) | Everything: Tesota verifies what differs from a commit |
 | [Dafny 4](https://dafny.org), which the install script adds with `dafny` ([how](../reference/installation.md#tools)) | Proving contracts |
 | [Quint](https://quint-lang.org), with Java 21 or newer | Quint models. TLA+ models need nothing: Tesota includes tla-ts |
 
-Tests run with your project's own tools. Then ask Tesota what's missing:
+Tests run with your project's own tools. A tool that's missing leaves its
+checks out of the receipt as not run, never as passed.
+
+## Verify a change
+
+In your repository, with a change committed or not:
 
 ```sh
-tesota doctor
+tesota verify --base origin/main
 ```
 
-It prints the command to install each missing tool, and changes nothing
-itself.
+It prints the receipt as Markdown. In a shallow clone, fetch the base
+first. [Receipts](../guides/receipts.md) covers CI, exit codes and
+`--json`; [Verification](../guides/verification.md) covers what gets
+checked.
 
-## Sign in
-
-In your project:
-
-```sh
-tesota
-```
-
-Type `/login` to sign in to a provider, then `/model` to pick a model. A
-Claude plan runs through your own Claude Code; see [Models](../guides/models.md).
-
-Versions, platforms, provenance, API keys and uninstalling are in
+Versions, platforms, provenance and uninstalling are in
 [Installation](../reference/installation.md). To run from a checkout, see
 [Development](../development.md#set-up).
-
-## Next
-
-[Your first session](first-session.md).
