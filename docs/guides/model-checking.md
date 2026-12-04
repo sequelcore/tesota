@@ -112,19 +112,16 @@ path outside the project isn't read.
 
 ## When it runs
 
-When a request changes a model or a file it covers, Tesota checks it once
-before the run ends: the model, then its faults, then `replay`, each with
-five minutes. TLA+ models run on the included
-[tla-ts](https://github.com/aidenybai/tla-ts), a TLC without Java. The agent
-gets a `check_model` tool while it works. A counterexample goes back as numbered steps; a fault
-that passes goes back as too weak; a model written without a header goes
-back once with the format.
+When a change touches a model or a file it covers, Tesota checks it: the
+model, then its faults, then `replay`, each with five minutes. TLA+ models
+run on the included [tla-ts](https://github.com/aidenybai/tla-ts), a TLC
+without Java. A counterexample reaches the receipt as numbered steps; a
+fault that passes makes the model too weak; a changed model without a
+header is listed as unchecked.
 
 Quint typechecks first, then needs Apalache and Java 21 or newer to run
 TLC. Quint downloads Apalache on first use. Without
 them the receipt says why ([Installation](../reference/installation.md#tools)).
-
-[Pin inputs](../receipt-v3.md#required-model): `--require-model <path>`.
 
 ## What the receipt says
 
@@ -142,28 +139,6 @@ them the receipt says why ([Installation](../reference/installation.md#tools)).
 The result is about the model, for what it treats as atomic and the
 invariants it names. Without a passing `replay`, it's "not linked to the
 code".
-
-## See what TLC explored
-
-Each TLA+ check captures the model graph: the states TLC reached and the
-steps between them. `/graph` opens the newest one full-screen; `!` marks a
-state that breaks an invariant.
-
-It opens on the **chart**: a few states labeled in your words by
-`<Model>.chart.ts`, which the agent writes, with TLC's trace numbered and
-the breaking state in red. Labels are a reading, not evidence. The file is
-project code, so it runs only once you trust it, as
-[hooks](hooks.md#trusting-a-projects-hooks) do; until then the chart is
-grouped by the control variable. `c` shows TLC's graph, `t` its trace, and
-`o` an HTML page; keys and the chart's format are in
-[Commands and keys](../reference/commands.md#model-graph-viewer).
-
-`/graph --plain`, the inline shell and terminals under 40×12 print text.
-Over SSH, `tesota graph --html <capture>.manifest.json` writes the page.
-The files sit beside the session and never change the receipt. A graph is
-**partial** when TLC stopped early, and **unavailable** past
-16 MiB of output, 10,000 states or 50,000 edges, or on an error other than
-a broken invariant. Quint captures no graph.
 
 ## Related
 

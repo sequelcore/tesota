@@ -12,7 +12,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const BUDGETS: readonly (readonly [RegExp, number])[] = [
   [/^README\.md$/u, 500],
   [/^ROADMAP\.md$/u, 400],
-  [/^DESIGN\.md$/u, 1400],
   [/^docs\/README\.md$/u, 250],
   [/^docs\/get-started\//u, 450],
   [/^docs\/guides\//u, 700],
@@ -39,7 +38,7 @@ export function proseWords(markdown: string): number {
 function pages(): string[] {
   const docs = (folder: string): string[] => readdirSync(join(root, folder), { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? docs(join(folder, entry.name)) : entry.name.endsWith(".md") ? [join(folder, entry.name)] : []);
-  return ["README.md", "ROADMAP.md", "DESIGN.md", ...docs("docs")].map((path) => relative(root, join(root, path)).replaceAll("\\", "/"));
+  return ["README.md", "ROADMAP.md", ...docs("docs")].map((path) => relative(root, join(root, path)).replaceAll("\\", "/"));
 }
 
 it("counts the prose a reader reads, not code, HTML or link targets", () => {

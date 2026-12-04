@@ -8,7 +8,7 @@ without weakening the evidence a receipt reports.
 [Open an issue](https://github.com/sequelcore/tesota/issues/new/choose)
 with the bug report or feature request form. For a bug, include the
 version (`tesota --version`, or the one the receipt names), your system,
-terminal and model, and the steps. Remove private code and secrets first.
+and the steps. Remove private code and secrets first.
 
 Report a security vulnerability privately, as [SECURITY.md](SECURITY.md)
 says, never in a public issue.
@@ -29,8 +29,7 @@ A good change:
 - is focused, and leaves unrelated behavior alone;
 - puts each behavior in one owner, and adds an abstraction only for a
   consumer that exists;
-- treats saved names, such as the receipt's fields and session entries, as
-  contracts;
+- treats saved names, such as the receipt's fields, as contracts;
 - adds the smallest test that proves it;
 - never makes a check pass by weakening, deleting or skipping what found
   the defect;
@@ -42,7 +41,7 @@ A good change:
 Commits follow [Conventional Commits](https://www.conventionalcommits.org):
 a type (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `ci`, `chore`),
 an optional scope, and an imperative subject under 72 characters, such as
-`fix(shell): navigate every question row with arrows`. The body says why.
+`fix(verify): exit 3 when the base commit is missing`. The body says why.
 A pull request's title follows the same form.
 
 ## License
