@@ -222,17 +222,19 @@ export interface ProjectChecks {
  * The commands the repository appears to use for checking itself, for each
  * project that has some, at the root or in a folder below it. A
  * `.tesota/checks.json` replaces discovery; its checks run only when its
- * contents hash to `trusted`, the declaration the caller trusts.
+ * contents hash to `trusted`, the declaration the caller trusts. With a
+ * trusted declaration, a checkout without one runs nothing in its place.
  */
 export function suggestChecks(checkout: string, trusted?: string): ProjectChecks[] {
   const root = checkoutRoot(checkout);
   const declared = readDeclaredChecks(root);
+  const differs = `${checksFile} differs from the base; tesota verify runs declared checks only as committed at the base`;
   if (declared.status === "invalid") return [{ folder: "", commands: [{ command: ".tesota/checks.json", folder: "" }], unavailable: declared.reason }];
   if (declared.status === "read") {
     return declared.hash === trusted ? [{ folder: "", commands: declared.checks, approval: { root, hash: declared.hash } }]
-      : [{ folder: "", commands: declared.checks,
-        unavailable: `${checksFile} differs from the base; tesota verify runs declared checks only as committed at the base` }];
+      : [{ folder: "", commands: declared.checks, unavailable: differs }];
   }
+  if (trusted !== undefined) return [{ folder: "", commands: [{ command: checksFile, folder: "" }], unavailable: differs }];
   return findProjects(checkout).map((project) => ({ folder: project.folder, commands: projectChecks(checkout, project) }))
     .filter(({ commands }) => commands.length > 0);
 }
