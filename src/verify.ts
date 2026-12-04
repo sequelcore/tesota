@@ -2,22 +2,19 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "./checkout-root.js";
-import type { ExtensionAPI, ExtensionContext, SettleEvent } from "./contract.js";
-import { registerGate, type RecordedRequest } from "./gate.js";
 import { git } from "./git.js";
 import { host, provideHost } from "./host.js";
 import { checksFile } from "./project-checks.js";
 import { suggestChecks, type ProjectChecks } from "./projects.js";
 import { receiptMarkdown, receiptStatement, subjectOf } from "./pull-request-receipt.js";
 import { receiptStanding } from "./receipt.js";
+import { settleDiff } from "./settle.js";
 import { statementResult } from "./verification/verdict-rule.js";
 
 /**
  * `tesota verify --base <rev>`: the receipt for the checkout as it stands
- * against `<rev>`, without an agent. The gate settles once with every rung
- * and sends nothing back; no model is called, so ClaimCheck and open cases
- * are off; project checks run only as `.tesota/checks.json` declares them at
- * the base.
+ * against `<rev>`, without an agent (`settleDiff`); project checks run only
+ * as `.tesota/checks.json` declares them at the base.
  */
 
 export const verifyUsage = "Usage: tesota verify --base <rev> [--json] [--owner <login or email>]\n";
@@ -36,7 +33,7 @@ Exit codes: 0 completed, 1 failed, 2 usage error, 3 could not verify.
 /** The exit codes callers branch on. */
 const exit = { completed: 0, failed: 1, usage: 2, notVerified: 3, interrupted: 130 } as const;
 
-interface Output { out: (text: string) => void; error: (text: string) => void }
+export interface Output { out: (text: string) => void; error: (text: string) => void }
 
 /** The hash of `.tesota/checks.json` as committed at `base`, as `readDeclaredChecks` hashes it; none when the base has none. */
 function declarationAt(root: string, base: string): string | undefined {
@@ -53,19 +50,6 @@ function checksAtBase(cwd: string): ProjectChecks[] {
   return suggestChecks(cwd).map(({ approval, ...project }) => approval === undefined ? project
     : project.unavailable === undefined ? { ...project, approval }
       : { ...project, unavailable: `${checksFile} differs from the base; tesota verify runs declared checks only as committed at the base` });
-}
-
-/** The engine's events as the gate reads them, with no session and no model. */
-function headlessGate(recorded: RecordedRequest): { settle: (ctx: ExtensionContext) => Promise<void>; progress: ReturnType<typeof registerGate> } {
-  const handlers = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
-  const flags: Record<string, string> = { "claimcheck-model": "off", "open-cases-model": "off" };
-  const pi = { on: (name: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => { handlers.set(name, handler); },
-    registerFlag: () => undefined, getFlag: (name: string) => flags[name], getActiveTools: () => [] } as unknown as ExtensionAPI;
-  const progress = registerGate(pi, () => recorded, { sendBack: false, attribution: "diff" });
-  return { progress, settle: async (ctx) => {
-    await handlers.get("input")?.({ type: "input", text: recorded.text, source: "extension" }, ctx);
-    await handlers.get("agent_before_settle")?.({ type: "agent_before_settle", outcome: "completed" } satisfies Partial<SettleEvent>, ctx);
-  } };
 }
 
 type Parsed = { readonly help: true } | { readonly base: string; readonly json: boolean; readonly owner?: string };
@@ -104,15 +88,11 @@ export async function verifyCommand(args: readonly string[], cwd: string, write:
   // Declared checks are trusted exactly as the base commits them, whatever this machine's own trust records.
   provideHost({ ...engine, verificationModels: () => ({}), checksTrusted: (at, hash) => at === root && hash === declared });
   try {
-    const gate = headlessGate({ text: "", at: new Date().toISOString(), inputs: [],
-      base: { units: [{ folder: "", kind: "commit", commit: base }], checks: [{ folder: "", projects: checksAtBase(cwd) }] } });
-    await gate.settle({ cwd, signal, mode: "print", model: undefined } as unknown as ExtensionContext);
-    const status = gate.progress.status;
-    if (status.step !== "settled") {
+    const receipt = await settleDiff({ cwd, base, checks: checksAtBase(cwd), ...signal === undefined ? {} : { signal } });
+    if (receipt === undefined) {
       write.error(`Nothing differs from ${options.base}, so there is nothing to verify.\n`);
       return exit.notVerified;
     }
-    const receipt = status.receipt;
     const subject = await subjectOf(cwd, receipt, undefined, options.owner);
     if (typeof subject === "string") {
       write.error(`${subject}\n`);

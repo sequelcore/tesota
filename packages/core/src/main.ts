@@ -92,11 +92,7 @@ else if (command === "verify") {
   // An interrupt stops verification and the processes it started; the receipt then says it stopped.
   const stop = new AbortController();
   process.once("SIGINT", () => { stop.abort(); });
-  exitWith(Promise.all([import("../../../src/verify.ts"), import("../../../src/host.ts"), import("./shell/surface.ts")])
-    .then(([{ verifyCommand }, { provideHost }, { shellHost }]) => {
-      provideHost(shellHost());
-      return verifyCommand(rest, process.cwd(), output, stop.signal);
-    }));
+  exitWith(import("../../../src/cli.ts").then(({ runCli }) => runCli(args, process.cwd(), output, stop.signal)));
 }
 else if (command === "--measure-loop" || command === "--measure-resume") {
   import("./measure.ts").then((measure) => command === "--measure-loop" ? measure.measureLoop() : measure.measureResume())

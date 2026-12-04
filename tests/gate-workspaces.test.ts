@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { changedFiles, STOP_INVENTORY_TIME_LIMIT_MS, type SentBack } from "../src/gate.js";
+import type { SentBack } from "../src/gate.js";
+import { changedFiles, STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
 import { headCommit } from "../src/git.js";
 import { receiptFindings, receiptStanding, receiptSummary, type Receipt } from "../src/receipt.js";
 import { commit, contract, entry, facts, folder, gate, git, plainProject, priceTest, project, repository, roots, scripted, testedProject, useGateHarness, workspace, write, type Settled } from "./gate-harness.js";
