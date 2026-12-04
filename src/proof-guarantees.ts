@@ -1,7 +1,6 @@
-import type { ExtensionContext } from "./contract.js";
 import type { ts as TypeScript } from "ts-morph";
 import { noOperations, type OperationSink } from "./operations.js";
-import { type ClaimCheck, type Comparison, claimCheck, type JudgmentContext, type Restatement } from "./pi-claimcheck.js";
+import type { ClaimCheck, Comparison, Restatement } from "./pi-claimcheck.js";
 import { type MutationResult, mutateContract } from "./proof-mutation.js";
 import { typescript } from "./typescript-source.js";
 import { reviewStatus } from "./verification/verdict-rule.js";
@@ -166,14 +165,15 @@ export function combineComparisons(comparisons: readonly ContractComparison[]): 
 }
 
 /**
- * Mutation and ClaimCheck for each contract a proved file's content added or
- * changed against its base; `claimcheck` is absent when there is no such
- * contract. ClaimCheck runs while the mutants prove, restating with
- * `restateWith` when set (`claimCheck`).
+ * Mutation and a comparison with the request (`compare`, such as
+ * `claimCheck`) for each contract a proved file's content added or changed
+ * against its base, in the unit at `folder`; no comparison runs when there
+ * is no such contract. The comparison runs while the mutants prove.
  */
-export async function contractStrength(ctx: Pick<ExtensionContext, "model" | "modelRegistry">, requests: readonly string[],
+export async function contractStrength(
   files: readonly { readonly path: string; readonly source: string; readonly baseSource: string | undefined; readonly proofInfo?: ProofInfo }[],
-  signal: AbortSignal, restateWith?: string, ops: OperationSink = noOperations, judging?: JudgmentContext): Promise<{ readonly contracts: readonly ContractStrength[]; readonly contractComparison: ContractComparison }> {
+  signal: AbortSignal, compare: (contracts: readonly Contract[]) => Promise<ClaimCheck>, ops: OperationSink = noOperations, folder = ""):
+  Promise<{ readonly contracts: readonly ContractStrength[]; readonly contractComparison: ContractComparison }> {
   const items = (await Promise.all(files.map(async ({ path, source, baseSource, proofInfo }) =>
     (await changedContracts(path, source, baseSource, proofInfo, signal)).map((contract) => ({ contract, source }))))).flat();
   if (items.length === 0) return { contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } };
@@ -188,13 +188,13 @@ export async function contractStrength(ctx: Pick<ExtensionContext, "model" | "mo
   // Both publish as they start, so the operations show them running at once.
   const [mutations, judged] = await Promise.all([mutate(), ops.run({ method: "claimcheck", unit: "",
     target: items.map(({ contract }) => `${contract.path}#${contract.name}`).join(", ") },
-  () => claimCheck(ctx, requests, items.map(({ contract }) => contract), signal, restateWith, judging), () => "done")]);
+  () => compare(items.map(({ contract }) => contract)), () => "done")]);
   const { restatements, judgments, ...run } = judged;
   return {
     contracts: items.map(({ contract }, index) => ({ path: contract.path, name: contract.name, lines: contractLines(contract),
       mutation: mutations[index] ?? { rejected: 0, survived: [], inconclusive: 0, equivalent: 0 } })),
-    contractComparison: { scope: "eligible_changed_contracts", status: judged.status, ...judged.reason === undefined ? {} : { reason: judged.reason }, runs: [{ ...run, folder: judging?.folder ?? "" }],
-      contracts: items.map(({ contract }, index) => ({ folder: judging?.folder ?? "", path: contract.path, name: contract.name, text: contract.text,
+    contractComparison: { scope: "eligible_changed_contracts", status: judged.status, ...judged.reason === undefined ? {} : { reason: judged.reason }, runs: [{ ...run, folder }],
+      contracts: items.map(({ contract }, index) => ({ folder, path: contract.path, name: contract.name, text: contract.text,
         ...restatements?.[index] === undefined ? {} : { restatement: restatements[index] },
         ...judgments?.[index] === undefined ? {} : { assessment: judgments[index] } })) },
   };

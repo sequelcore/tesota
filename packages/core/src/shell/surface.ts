@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { FooterData, MessageRenderer, ShellAPI, ShellUI, ToolDrawing, WorkingDetail } from "../../../../src/contract.ts";
 import type { HostParts } from "../../../../src/host.ts";
 import manifest from "../../package.json" with { type: "json" };
-import { platformShell } from "../tools/shell.ts";
+import { checkShell } from "../../../../src/check-shell.ts";
 import { withLockWhile } from "../session-lock.ts";
 import { readSettings } from "../settings.ts";
 import { trusted } from "../trust.ts";
@@ -119,25 +119,8 @@ export function footerData(cwd: () => string, statuses: () => ReadonlyMap<string
 const keys: Readonly<Record<string, string>> = { "app.tools.expand": expandKey };
 
 /**
- * Git for Windows' bash, in the installation of the `git` on the PATH,
- * which may be `…\Git\cmd\git.exe`, or `…\Git\mingw64\bin\git.exe`
- * from Git's own bash: never a `bash` found on the PATH alone, which on
- * Windows may be WSL's.
- */
-function gitBash(): string | undefined {
-  const git = Bun.which("git");
-  if (git === null) return undefined;
-  const installs = [dirname(dirname(git)), dirname(dirname(dirname(git)))];
-  return installs.flatMap((install) => [join(install, "bin", "bash.exe"), join(install, "usr", "bin", "bash.exe")]).find(existsSync);
-}
-
-/**
- * What the engine gives Tesota: its key names, version, and the
- * shell the project's checks run in, and its asynchronous OS lock. Checks
- * are written for a POSIX shell (`inFolder`), so on Windows they run in
- * Git's bash, as Pi and Claude Code run commands there; the agent's
- * own shell stays the platform's. Without Git's bash, the platform's shell
- * runs them.
+ * What the engine gives Tesota: its key names, version, the shell the
+ * project's checks run in (`checkShell`), and its asynchronous OS lock.
  */
 export function shellHost(settingsPath?: string): HostParts {
   return {
@@ -146,11 +129,6 @@ export function shellHost(settingsPath?: string): HostParts {
     verificationModels: () => readSettings(settingsPath).settings,
     checksTrusted: (root, hash) => trusted(root, "checks", hash),
     withLockWhile,
-    shellConfig: () => {
-      const bash = process.platform === "win32" ? gitBash() : undefined;
-      if (bash !== undefined) return { shell: bash, args: ["-c"] };
-      const shell = platformShell();
-      return { shell: shell.executable, args: shell.args("").slice(0, -1) };
-    },
+    shellConfig: checkShell,
   };
 }
