@@ -1,25 +1,6 @@
-import { resolve } from "node:path";
 import { runProcess } from "./process.js";
 
 const outputLimit = 16 * 1024 * 1024;
-
-/** The Git directory of each folder in no repository that Tesota snapshots (`takeSnapshot`), by the folder's absolute path. */
-const snapshots = new Map<string, string>();
-
-/** Run Git in the folder at `root` against `gitDir`, Tesota's snapshot of it, from now on. */
-export function useSnapshotGit(root: string, gitDir: string): void {
-  snapshots.set(resolve(root), gitDir);
-}
-
-/**
- * The environment Git runs with in `root`: a snapshot's Git directory, with
- * the folder as its work tree, for a folder Tesota snapshots; otherwise the
- * process's own, so a repository and a worktree find their Git as usual.
- */
-export function gitEnvironment(root: string): NodeJS.ProcessEnv | undefined {
-  const gitDir = snapshots.get(resolve(root));
-  return gitDir === undefined ? undefined : { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: resolve(root) };
-}
 
 /** The Git runs given each signal that have not ended yet, for `gitStopped`. */
 const running = new WeakMap<AbortSignal, Set<Promise<unknown>>>();
@@ -38,14 +19,13 @@ export async function gitOutput(root: string, args: readonly string[], input?: s
   const full = new AbortController();
   const chunks: Buffer[] = [];
   let size = 0;
-  const env = gitEnvironment(root);
   const run = runProcess("git", args, root, signal === undefined ? full.signal : AbortSignal.any([signal, full.signal]), undefined, undefined, {
     onStdout: (chunk) => {
       size += chunk.length;
       if (size <= outputLimit) chunks.push(chunk);
       else full.abort();
     },
-    ...input === undefined ? {} : { input }, ...env === undefined ? {} : { env } });
+    ...input === undefined ? {} : { input } });
   const runs = signal === undefined ? undefined : running.get(signal) ?? new Set();
   if (signal !== undefined && runs !== undefined) running.set(signal, runs.add(run));
   try {

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { inBinary } from "./binary.js";
 import { gitOutput } from "./git.js";
-import { host } from "./host.js";
+import manifest from "../package.json" with { type: "json" };
 
 /** Tesota's own checkout: the folder above `src/`, never the workspace Tesota works on. */
 const ownFolder = fileURLToPath(new URL("..", import.meta.url));
@@ -35,5 +35,5 @@ let named: Promise<string> | undefined;
 
 /** The engine this process names in a receipt, read once, when the first receipt needs it. */
 export function engineName(): Promise<string> {
-  return named ??= engineOf(host().version, { released: inBinary, folder: ownFolder });
+  return named ??= engineOf(manifest.version, { released: inBinary, folder: ownFolder });
 }

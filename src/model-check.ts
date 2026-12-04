@@ -8,7 +8,6 @@ import { StringDecoder } from "node:string_decoder";
 import { type Evidence, contentHash } from "./evidence.js";
 import { git } from "./git.js";
 import { configOf, inProject, modelOwnFiles } from "./model-files.js";
-import { captureGraph, graphContentHash, graphLimits, type GraphCapture, type GraphOptions } from "./model-graph.js";
 import { stateVariables } from "./model-state.js";
 import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "./operations.js";
 import { runProcess } from "./process.js";
@@ -251,13 +250,8 @@ interface CheckerRun {
   readonly output: string;
   readonly trace: string;
   readonly durationMs: number;
-  readonly capture?: GraphCapture;
   /** The Quint version that ran, when it could be read. */
   readonly quintVersion?: string;
-}
-
-function captureOf(run: CheckerRun): GraphCapture {
-  return run.capture ?? { status: "unavailable", reason: "Graph capture requires a session file and a TLA+ run; Quint graph extraction is unavailable" };
 }
 
 function distinctStates(output: string): number {
@@ -272,18 +266,14 @@ function distinctStates(output: string): number {
  * removed after.
  */
 async function runTlc(root: string, spec: string, config: string, invariants: readonly string[],
-  signal: AbortSignal, capture?: GraphOptions, evidenceHash = "", deadlockCheck = true): Promise<CheckerRun> {
+  signal: AbortSignal, deadlockCheck = true): Promise<CheckerRun> {
   const started = Date.now();
   const directory = await mkdtemp(join(tmpdir(), "tesota-tlc-"));
   try {
     const written = join(directory, posix.basename(config));
     const configSource = await readIfPresent(join(root, config)) ?? "";
-    const modelSource = await readIfPresent(join(root, spec)) ?? "";
     const effectiveConfig = `${configSource}\n${invariants.map((name) => `INVARIANT ${name}`).join("\n")}\n`;
     await writeFile(written, effectiveConfig);
-    const dotFile = join(directory, "reached.dot");
-    let capturedOutput = "";
-    let outputBytes = 0;
     const decoder = new StringDecoder("utf8");
     let reportTail = "";
     let violated = false;
@@ -294,8 +284,7 @@ async function runTlc(root: string, spec: string, config: string, invariants: re
     const command = tlaTsCommand();
     // As TLC's Java command line, which is how tla-ts takes a temporary folder: it keeps its compile cache there.
     const args = [...command.args, `-Djava.io.tmpdir=${directory}`, "tlc2.TLC",
-      "-workers", "1", "-metadir", join(directory, "states"), "-dump", "dot,actionlabels", dotFile,
-      ...capture?.continue === true ? ["-continue"] : [], ...deadlockCheck ? [] : ["-deadlock"], "-config", written, posix.basename(spec)];
+      "-workers", "1", "-metadir", join(directory, "states"), ...deadlockCheck ? [] : ["-deadlock"], "-config", written, posix.basename(spec)];
     const ran = await runProcess(command.executable, args, join(root, posix.dirname(spec)),
     signal, timeoutMs, undefined, { onStdout: (chunk) => {
       const decoded = decoder.write(chunk);
@@ -303,16 +292,10 @@ async function runTlc(root: string, spec: string, config: string, invariants: re
       violated ||= /Error: (?:Invariant \w+ is violated|Action property .* is violated|Temporal properties were violated|The first argument of Assert)/u.test(reportTail);
       deadlocked ||= /Error: Deadlock reached/u.test(reportTail);
       reportTail = reportTail.slice(-1024);
-      outputBytes += chunk.length;
-      if (outputBytes <= (capture?.limits?.bytes ?? graphLimits.bytes)) capturedOutput += decoded;
     } });
     const output = ran.ended === "not_started" ? `tla-ts could not start, so the model was not checked: ${ran.output}` : ran.output;
     return { run: reportedTlcRun(tlcRun(ran.ended === "cancelled", ran.ended === "timed_out", ran.ended !== "not_started", ran.exitCode ?? -1,
-      distinctStates(output)), violated, deadlocked), output, trace: ran.stdout, durationMs: Date.now() - started,
-      ...capture === undefined ? {} : { capture: await captureGraph(dotFile, capturedOutput, { sessionFile: capture.sessionFile, root, model: spec, config,
-          command: [command.executable, ...args], startedAt: new Date(started).toISOString(), finishedAt: new Date().toISOString(),
-          processEnded: ran.ended, evidenceOutputHash: graphContentHash(output), modelHash: graphContentHash(modelSource), configHash: graphContentHash(configSource),
-          effectiveConfigHash: graphContentHash(effectiveConfig), evidenceHash, exitCode: ran.exitCode }, capture, outputBytes <= (capture.limits?.bytes ?? graphLimits.bytes)) } };
+      distinctStates(output)), violated, deadlocked), output, trace: ran.stdout, durationMs: Date.now() - started };
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
@@ -352,17 +335,16 @@ async function runQuint(root: string, model: string, invariants: readonly string
 
 /** One checker run of a model or a fault, in the model's language: a TLA+ fault may be another configuration of the same specification. */
 function check(root: string, model: string, file: string, invariants: readonly string[], signal: AbortSignal,
-  capture?: GraphOptions, evidenceHash?: string, deadlockCheck = true): Promise<CheckerRun> {
+  deadlockCheck = true): Promise<CheckerRun> {
   if (language(model) === "quint") return runQuint(root, file, invariants, signal);
-  return file.endsWith(".cfg") ? runTlc(root, model, file, invariants, signal, capture, evidenceHash, deadlockCheck)
-    : runTlc(root, file, configOf(file), invariants, signal, capture, evidenceHash, deadlockCheck);
+  return file.endsWith(".cfg") ? runTlc(root, model, file, invariants, signal, deadlockCheck)
+    : runTlc(root, file, configOf(file), invariants, signal, deadlockCheck);
 }
 
 /** A planted fault's check: how it ended, what that shows, and what the checker printed. */
 export interface FaultCheck extends ModelFault {
   /** The second run after a deadlock-only result, with deadlock checking disabled. */
   readonly deadlockRetry?: ModelRun;
-  readonly capture?: GraphCapture;
   readonly verdict: FaultVerdict;
   readonly output: string;
   readonly durationMs: number;
@@ -370,19 +352,17 @@ export interface FaultCheck extends ModelFault {
 
 /** Check a fault, retrying a deadlock alone without the deadlock check under identical limits. */
 async function checkFault(root: string, path: string, fault: ModelFault, invariants: readonly string[],
-  signal: AbortSignal, ops: OperationSink, spec: OperationSpec, planned: string | undefined,
-  capture: GraphOptions | undefined, evidenceHash: string): Promise<FaultCheck> {
-  const ran = await ops.run(spec, () => check(root, path, fault.path, invariants, signal, capture, evidenceHash),
+  signal: AbortSignal, ops: OperationSink, spec: OperationSpec, planned: string | undefined): Promise<FaultCheck> {
+  const ran = await ops.run(spec, () => check(root, path, fault.path, invariants, signal),
     ({ run }) => modelRunResult(run), planned);
   const retrySpec: OperationSpec = { ...spec, target: `${checkTarget(path, fault.path)} -deadlock` };
   const retry = ran.run !== "deadlocked" ? undefined : await ops.run(retrySpec,
-    () => check(root, path, fault.path, invariants, signal, capture, evidenceHash, false),
+    () => check(root, path, fault.path, invariants, signal, false),
     ({ run }) => modelRunResult(run));
-  const final = retry ?? ran;
-  return { ...fault, verdict: faultVerdict(final.run, retry !== undefined),
+  return { ...fault, verdict: faultVerdict((retry ?? ran).run, retry !== undefined),
     output: retry === undefined ? ran.output : `${ran.output}\nChecked again without the deadlock check:\n${retry.output}`,
     durationMs: ran.durationMs + (retry?.durationMs ?? 0),
-    ...retry === undefined ? {} : { deadlockRetry: retry.run }, capture: captureOf(final) };
+    ...retry === undefined ? {} : { deadlockRetry: retry.run } };
 }
 
 /** Whether a model's traces replay against the code: the header names no replay, the replay passed, or it did not. */
@@ -396,7 +376,6 @@ export type ModelLink = "no_replay" | "linked" | "replay_failed";
  * whether the request wrote it with the code, and whether a replay links it.
  */
 export interface ModelCheck {
-  readonly capture?: GraphCapture;
   readonly path: string;
   readonly language: ModelLanguage;
   readonly header: ModelHeader;
@@ -457,7 +436,7 @@ export async function modelContent(root: string, path: string, header: ModelHead
  * faults and its covered files as they were before the check.
  */
 export async function checkModel(root: string, path: string, changed: readonly string[], signal: AbortSignal,
-  ops: OperationSink = noOperations, env?: Environment, capture?: GraphOptions): Promise<ModelCheck> {
+  ops: OperationSink = noOperations, env?: Environment): Promise<ModelCheck> {
   const started = Date.now();
   const source = await readIfPresent(join(root, path)) ?? "";
   const header = modelHeader(source) ?? { covers: [], invariants: [], atomic: [], omits: [], faults: [] };
@@ -489,12 +468,12 @@ export async function checkModel(root: string, path: string, changed: readonly s
   const replaySpec: OperationSpec | undefined = header.replay === undefined ? undefined
     : { method: "model_replay", unit: "", target: header.replay, parent: mainId };
   const replayId = replaySpec === undefined ? undefined : ops.plan(replaySpec);
-  const main = await ops.run(mainSpec, () => check(root, path, path, header.invariants, signal, capture, contentHash(content)), ({ run }) => modelRunResult(run), mainId);
+  const main = await ops.run(mainSpec, () => check(root, path, path, header.invariants, signal), ({ run }) => modelRunResult(run), mainId);
   const faults: FaultCheck[] = [];
   if (main.run === "passed") {
     for (const [k, fault] of header.faults.entries()) {
       faults.push(await checkFault(root, path, fault, header.invariants, signal, ops,
-        faultSpecs[k] ?? mainSpec, faultIds[k], capture, contentHash(content)));
+        faultSpecs[k] ?? mainSpec, faultIds[k]));
     }
   }
   const counterexample = ["violated", "deadlocked", "assumption_failed"].includes(main.run) ? tlcCounterexample(main.trace) : undefined;
@@ -502,76 +481,12 @@ export async function checkModel(root: string, path: string, changed: readonly s
   const link: ModelLink = header.replay === undefined || result.outcome !== "passed" ? "no_replay"
     : (await ops.run(replaySpec ?? mainSpec, () => runShell(header.replay ?? "", root, signal, timeoutMs, env), ({ outcome }) => outcome, replayId))
       .outcome === "passed" ? "linked" : "replay_failed";
-  return { ...facts, capture: captureOf(main), staleness: stalenessOf(result.outcome), problems, evidence: result, run: main.run, states: distinctStates(main.output), faults, ...counterexample === undefined ? {} : { counterexample }, link };
+  return { ...facts, staleness: stalenessOf(result.outcome), problems, evidence: result, run: main.run, states: distinctStates(main.output), faults, ...counterexample === undefined ? {} : { counterexample }, link };
 }
-
-/** The header format, as the gate tells an agent that wrote a model without one. */
-export const HEADER_FORMAT: string = [
-  "(* tesota-model",
-  "   covers: <file the model describes, from the project root> <functions in it>",
-  "   confirmed: <the commit the model was last confirmed against>",
-  "   invariant: <the name of a definition in the model that TLC checks as an invariant>",
-  "   atomic: <the steps the model treats as one indivisible step>",
-  "   omits: <the resources and behaviors the model leaves out>",
-  "   fault: <an existing variant that must break an invariant: a .tla with its .cfg, another .cfg of this model, or a .qnt> <what it plants>",
-  "   replay: <a command that replays the model's traces against the code; leave this line out when there is none>",
-  "*)",
-].join("\n");
 
 /** What a model's failure must change before it goes back again: its counterexample, its faults' verdicts, or what TLC printed. */
 export function modelFailure(check: ModelCheck): string {
   if (check.counterexample !== undefined) return `${check.counterexample.violation}\n${counterexampleSteps(check.counterexample).join("\n")}`;
   if (check.run === "passed") return check.faults.map(({ path, verdict }) => `${path}: ${verdict}`).join("\n") || "no planted fault";
   return `${check.run}\n${check.problems.length > 0 ? check.problems.join("\n") : check.evidence.output}`;
-}
-
-/** The end of what a checker printed, for the agent: its errors, not its progress. */
-function tail(output: string): string {
-  const progress = /^(?:TLC2 Version|Running |Parsing file|Semantic processing|Linting of module|Starting\.\.\.|Computing initial|Finished computing|Finished in|Warning: Please run|\(Use the -nowarning)/u;
-  return output.trimEnd().split(/\r?\n/u).filter((line) => !progress.test(line)).join("\n").replace(/\n{3,}/gu, "\n\n").trim()
-    .split("\n").slice(-30).join("\n");
-}
-
-/**
- * What goes back to the agent for a model that does not pass: the
- * counterexample as numbered steps, with how to tell a bug in the code from
- * one in the model; what TLC could not read; that nothing shows the model
- * can fail; or the planted faults the model cannot tell from the code.
- */
-export function modelReport(check: ModelCheck): string {
-  const { path, counterexample } = check;
-  if (counterexample !== undefined) {
-    return `Tesota: TLC finds a counterexample in the model ${path}: ${counterexample.violation}\n\n` +
-      `${counterexampleSteps(counterexample).join("\n")}\n\n` +
-      "Replay it against the code, step by step. If every step can happen in the code, the code breaks the property: fix the code. " +
-      "If a step cannot, the model is wrong: change it to describe the code, and say what was wrong. " +
-      "Never weaken an invariant or the model to make it pass.";
-  }
-  if (check.run === "malformed") {
-    return check.problems.length > 0
-      ? `Tesota: the header of the model ${path} is not complete:\n\n${check.problems.join("\n")}\n\nIts header reads:\n\n${HEADER_FORMAT}`
-      : `Tesota: TLC could not check the model ${path}:\n\n${tail(check.evidence.output)}\n\nFix the model.`;
-  }
-  if (check.run === "vacuous") return `Tesota: TLC found no reachable state in the model ${path}, so it checked nothing. Fix its initial states.`;
-  const weak = check.faults.filter(({ verdict }) => verdict === "passes");
-  const broken = check.faults.filter(({ verdict }) => verdict === "broken");
-  if (check.faults.length === 0) {
-    return `Tesota: the model ${path} passes, but nothing shows it can fail. Declare a planted fault in its header ` +
-      "(`fault: <variant> <what it plants>`): a variant that breaks one of its invariants, such as a removed lock or a reordered step, " +
-      "kept beside the model so every check runs it.";
-  }
-  return [`Tesota: the model ${path} passes, but`,
-    ...weak.length === 0 ? [] : [`these planted faults pass too, so the model cannot tell them from the code:\n${
-      weak.map((fault) => `  ${fault.path}: ${fault.description}`).join("\n")}\n\nStrengthen the model or its invariants, ` +
-      "keeping it true to the code, until each fault breaks an invariant."],
-    ...broken.length === 0 ? [] : [`TLC could not check these planted faults, so they show nothing:\n${
-      broken.map((fault) => `  ${fault.path}: ${tail(fault.output).split("\n").at(-1) ?? ""}`).join("\n")}\n\nFix them.`]].join(" ");
-}
-
-/** What goes back for TLA+ or Quint files the request changed that declare no header (`plannedModels`). */
-export function unheadedReport(paths: readonly string[]): string {
-  return `Tesota: ${paths.join(", ")} ${paths.length === 1 ? "looks like a model" : "look like models"} with no tesota-model header, ` +
-    "so Tesota does not check them. If one is a model of the code, start it with a header like this, " +
-    `in a comment, so every request that changes it or its code runs TLC on it and its planted faults:\n\n${HEADER_FORMAT}\n\n` +
-    "Paths are from the project root. If one is not a model, such as a module another extends, leave it as it is.";
 }

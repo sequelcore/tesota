@@ -49,7 +49,7 @@ it("does not silently substitute discovered checks for untrusted declarations (#
     ".tesota/checks.json": JSON.stringify({ checks: [{ command: "python -m unittest", folder: "" }] }) });
   const projects = suggestChecks(root);
   expect(projects).toHaveLength(1);
-  expect(projects[0]?.unavailable).toMatch(/trust/iu);
+  expect(projects[0]?.unavailable).toMatch(/differs from the base/u);
   expect(commands(root)).toEqual(["python -m unittest"]);
 });
 
@@ -134,18 +134,6 @@ it("keeps a root package's checks beside its subfolders', including workspace me
   expect(commands(workspaces)).toEqual(["npm run check", "cd web && npm run check"]);
   expect(owningProjects(suggestChecks(workspaces), ["web/a.test.ts"]).map(({ folder }) => folder)).toEqual(["web"]);
   expect(owningProjects(suggestChecks(workspaces), ["tools/a.test.ts"]).map(({ folder }) => folder)).toEqual([""]);
-});
-
-it("gives Tesota's engine tests to packages/core and root files to the root (#638, #674)", () => {
-  const root = process.cwd();
-  const projects = suggestChecks(root);
-  expect(findProjects(root).find(({ folder }) => folder === "packages/core")?.kinds).toContain("node");
-  expect(owningProjects(projects, ["packages/core/tests/extension.test.ts", "packages/core/tests/gate.test.ts"]))
-    .toMatchObject([{ folder: "packages/core", commands: [{ command: "npm run check", folder: "packages/core" }] }]);
-  expect(owningProjects(projects, ["tests/projects.test.ts"]).map(({ folder }) => folder)).toEqual([""]);
-  expect(packageTest(root, "packages/core")).toEqual({
-    command: "cd packages/core && npm run test --", script: "bun scripts/tests.ts",
-  });
 });
 
 it("keeps a version-only root when descendants also only state versions", async () => {

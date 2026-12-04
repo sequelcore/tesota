@@ -4,26 +4,6 @@ datatype GateVerdict = proved | send_back | no_progress | operator
 
 datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started
 
-function verificationRequired(changed: bool, selected: bool): bool
-{
-  (changed || selected)
-}
-
-lemma verificationRequired_ensures(changed: bool, selected: bool)
-  ensures (verificationRequired(changed, selected) <==> (changed || selected))
-{
-}
-
-function toolMayChangeFiles(toolName: string, nativeQuestion: bool, readOnly: bool): bool
-{
-  ((((((!(nativeQuestion) && !(readOnly)) && (toolName != "read")) && (toolName != "grep")) && (toolName != "find")) && (toolName != "ls")) && (toolName != "update_tasks"))
-}
-
-lemma toolMayChangeFiles_ensures(toolName: string, nativeQuestion: bool, readOnly: bool)
-  ensures (toolMayChangeFiles(toolName, nativeQuestion, readOnly) <==> ((((((!(nativeQuestion) && !(readOnly)) && (toolName != "read")) && (toolName != "grep")) && (toolName != "find")) && (toolName != "ls")) && (toolName != "update_tasks")))
-{
-}
-
 method gateVerdict(outcome: ProofOutcome, failure: string, sent: seq<string>) returns (res: GateVerdict)
   ensures (res.proved? <==> outcome.passed?)
   ensures (res.send_back? <==> ((outcome.failed? || outcome.vacuous?) && !(exists k: nat :: ((k < |sent|) && (sent[k] == failure)))))
@@ -61,21 +41,4 @@ method commandVerdict(outcome: ProofOutcome, failure: string, sent: seq<string>,
   }
   var i_t0 := gateVerdict(outcome, failure, sent);
   return i_t0;
-}
-
-method keepsWorking(verdicts: seq<GateVerdict>) returns (res: bool)
-  ensures (res <==> exists k: nat :: ((k < |verdicts|) && verdicts[k].send_back?))
-{
-  var k := 0;
-  while (k < |verdicts|)
-    invariant (0 <= k)
-    invariant (k <= |verdicts|)
-    invariant forall j: nat :: ((j < k) ==> (!verdicts[j].send_back?))
-  {
-    if verdicts[k].send_back? {
-      return true;
-    }
-    k := (k + 1);
-  }
-  return false;
 }

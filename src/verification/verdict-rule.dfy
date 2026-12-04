@@ -2,7 +2,7 @@
 
 datatype Standing = decide | gap | holds | opinion
 
-datatype ProofOutcome = failed | passed | vacuous | timed_out | cancelled | not_started
+datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started
 
 datatype ModelRun = passed | vacuous | timed_out | cancelled | not_started | assumption_failed | deadlocked | violated | malformed
 
@@ -45,20 +45,6 @@ lemma reviewStatus_ensures(total: int, completed: int, partial: int, disabled: i
   ensures ((reviewStatus(total, completed, partial, disabled) == "disabled") <==> ((total > 0) && (disabled == total)))
   ensures ((reviewStatus(total, completed, partial, disabled) == "partial") <==> ((partial > 0) || ((completed > 0) && (completed < total))))
   ensures ((reviewStatus(total, completed, partial, disabled) == "not_run") <==> (((completed == 0) && (partial == 0)) && ((total == 0) || (disabled < total))))
-{
-}
-
-function externalStanding(standing: string, effects: int): string
-{
-  if ((effects > 0) && (standing != "failed")) then
-    "incomplete"
-  else
-    standing
-}
-
-lemma externalStanding_ensures(standing: string, effects: int)
-  ensures ((effects > 0) ==> (standing != "failed") ==> (externalStanding(standing, effects) == "incomplete"))
-  ensures (((effects <= 0) || (standing == "failed")) ==> (externalStanding(standing, effects) == standing))
 {
 }
 
@@ -204,23 +190,6 @@ method decisions(standings: seq<Standing>) returns (res: int)
     k := (k + 1);
   }
   return count;
-}
-
-method partlyHolds(standings: seq<Standing>) returns (res: bool)
-  ensures (res <==> exists k: nat :: ((k < |standings|) && (standings[k].decide? || standings[k].gap?)))
-{
-  var k := 0;
-  while (k < |standings|)
-    invariant (0 <= k)
-    invariant (k <= |standings|)
-    invariant !(exists j: nat :: ((j < k) && (standings[j].decide? || standings[j].gap?)))
-  {
-    if (standings[k].decide? || standings[k].gap?) {
-      return true;
-    }
-    k := (k + 1);
-  }
-  return false;
 }
 
 method runStanding(changed: bool, stopped: bool, decisions: int, failed: bool, passed: int, gaps: int, proved: seq<bool>, tested: seq<bool>, exercised: seq<bool>) returns (res: string)

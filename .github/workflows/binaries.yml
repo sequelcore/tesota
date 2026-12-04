@@ -22,10 +22,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          for manifest in package.json packages/core/package.json; do
-            version=$(jq -r .version "$manifest")
-            if [ "$TAG" != "v$version" ]; then echo "::error::$TAG is not the version in $manifest, $version"; exit 1; fi
-          done
+          version=$(jq -r .version package.json)
+          if [ "$TAG" != "v$version" ]; then echo "::error::$TAG is not the version in package.json, $version"; exit 1; fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::$TAG is already released; a fix gets a new version"; exit 1
           fi
@@ -33,8 +31,7 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run vendor
-      - run: bun packages/core/scripts/build.ts dist
+      - run: bun run build
       - name: Checksums
         working-directory: dist
         run: sha256sum tesota-* > SHA256SUMS && cat SHA256SUMS
