@@ -55,6 +55,9 @@ it("fails when a test fails, and writes the receipt as Markdown without --json",
   expect(code).toBe(1);
   expect(out).toContain("## Tesota receipt");
   expect(out).not.toContain("session `");
+  // No agent ran and no one asked: the receipt says neither.
+  expect(out).not.toContain("generation");
+  expect(out).toContain("No request messages recorded.");
 }, 60_000);
 
 it("verifies uncommitted changes in the checkout as it stands", async () => {
@@ -82,6 +85,12 @@ it("runs declared checks as committed at the base, and not when the change edits
   expect(edited.out).not.toMatch(/^ {2}passed +node/mu);
   expect(edited.out).toContain(".tesota/checks.json differs from the base");
   expect(edited.out).toContain("changes the command or selection of check script .tesota/checks.json");
+
+  // With --json, stdout holds a Statement or nothing; a receipt that neither completed nor failed goes to stderr.
+  const json = await verify(root, "--base", base, "--json", "--owner", "operator");
+  expect([json.code, json.out]).toEqual([3, ""]);
+  expect(json.error).toContain("no Statement");
+  expect(json.error).toContain("## Tesota receipt");
 });
 
 it.each([

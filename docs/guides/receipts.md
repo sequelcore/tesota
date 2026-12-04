@@ -77,8 +77,8 @@ change is everything that differs from the base.
 | 2 | Usage error |
 | 3 | Could not verify: a gap, a flag that needs a reviewer, a missing base commit, or no change |
 
-With `--json`, a receipt that is neither completed nor failed is written as
-Markdown, with exit 3.
+With `--json`, stdout holds the Statement or nothing: a receipt that is
+neither completed nor failed goes to stderr as Markdown, with exit 3.
 
 ## Who is accountable
 

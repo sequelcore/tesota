@@ -118,9 +118,15 @@ export async function verifyCommand(args: readonly string[], cwd: string, write:
       write.error(`${subject}\n`);
       return exit.notVerified;
     }
-    const result = statementResult(receipt.stopped !== undefined, receiptStanding(receipt));
-    write.out(options.json && result !== "none" ? `${JSON.stringify(receiptStatement(receipt, subject, new Date().toISOString(), result), null, 2)}\n`
-      : `${receiptMarkdown(receipt, subject)}\n`);
+    const standing = receiptStanding(receipt);
+    const result = statementResult(receipt.stopped !== undefined, standing);
+    if (!options.json) write.out(`${receiptMarkdown(receipt, subject)}\n`);
+    else if (result !== "none") write.out(`${JSON.stringify(receiptStatement(receipt, subject, new Date().toISOString(), result), null, 2)}\n`);
+    else {
+      // No Statement result says "incomplete" or "unverified" truthfully, so stdout stays empty and the receipt goes to stderr.
+      write.error(`The receipt stands ${standing}, neither completed nor failed, so Tesota writes no Statement for it.\n\n` +
+        `${receiptMarkdown(receipt, subject)}\n`);
+    }
     if (signal?.aborted === true) return exit.interrupted;
     return result === "COMPLETED" ? exit.completed : result === "FAILED" ? exit.failed : exit.notVerified;
   } finally {

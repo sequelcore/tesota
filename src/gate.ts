@@ -977,8 +977,10 @@ export interface RecordedRequest {
 
 /** Each whole request in the verification chain, with its ordered operator text. */
 function judgedRequests(request: RecordedRequest, run: number): JudgmentContext["requests"] {
+  // A run no one asked for, such as `tesota verify`'s, records no request message.
   return [...request.unverifiedRequests ?? [], { ...request, run: request.run ?? run }]
-    .map((item) => ({ run: item.run, text: operatorText(item), ...item.references === undefined ? {} : { references: item.references } }));
+    .map((item) => ({ run: item.run, text: operatorText(item), ...item.references === undefined ? {} : { references: item.references } }))
+    .filter(({ text }) => text.some((line) => line !== ""));
 }
 
 /** What the operator asked in a recorded request: its text, then its amendments and answers in order, none an extension's. */

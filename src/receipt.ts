@@ -388,7 +388,7 @@ function line(path: string, verdict: GateVerdict, evidence: Evidence, assumed: n
   if (verdict === "proved") return `  proved        ${path}${assumed === 0 ? "" : `, ${trusting(assumed)} the change added`}`;
   if (verdict === "operator") return `  NOT proved    ${path}: the proof ${why(evidence)}`;
   const what = evidence.outcome === "vacuous" ? "Dafny verified nothing" : "an obligation fails";
-  return `  NOT proved    ${path}: ${what}${verdict === "send_back" ? "; generation ended before repair" : again(evidenceEnd("proof", evidence))}`;
+  return `  NOT proved    ${path}: ${what}${verdict === "send_back" ? "; not repaired before the receipt" : again(evidenceEnd("proof", evidence))}`;
 }
 
 /** How a check that went back and came back unchanged ended: failing again only when it ran and failed (`checkEnd`), otherwise still a gap. */
@@ -404,7 +404,7 @@ function testLine({ command, declaration, verdict, evidence, failingTests, origi
   // Why Tesota couldn't tell whether the change causes the failure, when it couldn't.
   const unknown = origin?.cause === "unknown" ? `; ${origin.reason}` : "";
   if (verdict === "send_back") {
-    return `  NOT passed    ${command}: it fails; generation ended before repair${failingTests === undefined ? "" : `: ${failingTests.join("; ")}`}${unknown}`;
+    return `  NOT passed    ${command}: it fails; not repaired before the receipt${failingTests === undefined ? "" : `: ${failingTests.join("; ")}`}${unknown}`;
   }
   if (failingTests === undefined || failingTests.length === 0) {
     return `  NOT passed    ${command}: it still fails after its failure went back${unknown}`;
@@ -834,7 +834,7 @@ function modelLines(model: ModelResult): string[] {
       ...abstraction, `                content sha256 ${model.evidence.contentHash}`, ...stale];
   }
   if (verdict === "operator") return [`  not checked   ${path}: ${modelWhy(model)}`, ...stale];
-  const unrepaired = "; generation ended before repair";
+  const unrepaired = "; not repaired before the receipt";
   if (counterexample !== undefined) {
     return [`  model fails   ${path}: ${counterexample.violation}${verdict === "send_back" ? unrepaired : ", repeating a counterexample already sent back"}`,
       ...counterexampleSteps(counterexample).map((step) => `                ${step}`), ...abstraction, ...stale];
