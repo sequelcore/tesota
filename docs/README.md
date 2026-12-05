@@ -11,6 +11,7 @@ tested, and what nothing checked. `tesota verify` is its one command.
 
 - [Verification](guides/verification.md): what Tesota checks, and how to give it more.
 - [Receipts](guides/receipts.md): for a pull request or CI.
+- [Agents](guides/agents.md): keep Claude Code from finishing while a check fails.
 - [Model checking](guides/model-checking.md): design models and their faults.
 
 ## Concepts

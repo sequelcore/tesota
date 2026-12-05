@@ -1,0 +1,30 @@
+/**
+ * Whether an agent may finish its turn, from how `tesota verify` ended
+ * (`verifyExit`): `block` sends it back to work only when a check failed
+ * (exit 1) and it has been sent back fewer than `cap` times in a row;
+ * `give_up` lets it finish at that limit, so an agent that cannot fix the
+ * failure doesn't loop; any other exit lets it finish (`allow`): verified,
+ * findings for a reviewer, nothing verified, a usage error or a stop. A stop
+ * that no hook forced (`continuing` false) counts from none, whatever
+ * `blocks` holds.
+ */
+export type StopDecision = "allow" | "block" | "give_up";
+
+//@ requires blocks >= 0 && cap >= 0
+//@ ensures \result === "block" <==> (exit === 1 && (continuing ? blocks : 0) < cap)
+//@ ensures \result === "give_up" <==> (exit === 1 && (continuing ? blocks : 0) >= cap)
+//@ ensures \result === "allow" <==> exit !== 1
+export function stopDecision(exit: number, continuing: boolean, blocks: number, cap: number): StopDecision {
+  if (exit !== 1) return "allow";
+  const sent = continuing ? blocks : 0;
+  return sent < cap ? "block" : "give_up";
+}
+
+/** The blocks in a row after `decision`: one more than before a block, counted as `stopDecision` counts them; none after anything else. */
+//@ requires blocks >= 0
+//@ ensures decision === "block" ==> \result === (continuing ? blocks : 0) + 1
+//@ ensures decision !== "block" ==> \result === 0
+export function stopBlocks(decision: StopDecision, continuing: boolean, blocks: number): number {
+  if (decision !== "block") return 0;
+  return (continuing ? blocks : 0) + 1;
+}
