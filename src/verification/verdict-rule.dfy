@@ -110,21 +110,41 @@ function statementResult(stopped: bool, standing: string): string
   if stopped then
     "CANCELLED"
   else
-    if ((standing == "verified") || (standing == "unchanged")) then
-      "COMPLETED"
+    if (standing == "failed") then
+      "FAILED"
     else
-      if (standing == "failed") then
-        "FAILED"
-      else
-        "none"
+      "COMPLETED"
 }
 
 lemma statementResult_ensures(stopped: bool, standing: string)
   requires (((((standing == "verified") || (standing == "incomplete")) || (standing == "failed")) || (standing == "unverified")) || (standing == "unchanged"))
   ensures ((statementResult(stopped, standing) == "CANCELLED") <==> stopped)
-  ensures ((statementResult(stopped, standing) == "COMPLETED") <==> (!(stopped) && ((standing == "verified") || (standing == "unchanged"))))
   ensures ((statementResult(stopped, standing) == "FAILED") <==> (!(stopped) && (standing == "failed")))
-  ensures ((statementResult(stopped, standing) == "none") <==> (!(stopped) && ((standing == "incomplete") || (standing == "unverified"))))
+  ensures ((statementResult(stopped, standing) == "COMPLETED") <==> (!(stopped) && (standing != "failed")))
+{
+}
+
+function verifyExit(stopped: bool, standing: string): int
+  requires (((((standing == "verified") || (standing == "incomplete")) || (standing == "failed")) || (standing == "unverified")) || (standing == "unchanged"))
+{
+  if stopped then
+    130
+  else
+    if (standing == "failed") then
+      1
+    else
+      if ((standing == "verified") || (standing == "unchanged")) then
+        0
+      else
+        4
+}
+
+lemma verifyExit_ensures(stopped: bool, standing: string)
+  requires (((((standing == "verified") || (standing == "incomplete")) || (standing == "failed")) || (standing == "unverified")) || (standing == "unchanged"))
+  ensures ((verifyExit(stopped, standing) == 130) <==> stopped)
+  ensures ((verifyExit(stopped, standing) == 1) <==> (!(stopped) && (standing == "failed")))
+  ensures ((verifyExit(stopped, standing) == 0) <==> (!(stopped) && ((standing == "verified") || (standing == "unchanged"))))
+  ensures ((verifyExit(stopped, standing) == 4) <==> (!(stopped) && ((standing == "incomplete") || (standing == "unverified"))))
 {
 }
 

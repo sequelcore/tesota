@@ -28,7 +28,7 @@ tesota verify --base "$(git merge-base origin/main HEAD)" --json
 
 The first writes the receipt as Markdown for a pull request; the second
 as an in-toto Statement for CI. The exit code says whether the change
-verified, failed, or couldn't be verified.
+verified, failed, left findings for a reviewer, or couldn't be verified.
 
 ## Install
 

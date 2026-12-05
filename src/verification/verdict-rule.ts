@@ -108,24 +108,40 @@ export function checkEnd(kind: "proof" | "command" | "model", stale: boolean, ou
  * The process result an exported receipt states (`tesota verify --json`),
  * from the values the agentic process evidence proposal defines for
  * `predicate.result`: `CANCELLED` ("stopped before completion") when
- * verification stopped before it finished; otherwise `COMPLETED` ("finished
- * successfully") only when the receipt stands `verified` or `unchanged`;
- * `FAILED` ("ended unsuccessfully") when a check ran and showed the change
- * wrong; and `none` for `incomplete` and `unverified`, which no value states
- * truthfully and which the export refuses, so it never states a success it
- * didn't observe.
+ * verification stopped before it finished; `FAILED` ("ended
+ * unsuccessfully") when a check ran and showed the change wrong; otherwise
+ * `COMPLETED` ("finished successfully"): verification finished, and the
+ * receipt's standing, exported beside it, says what it established.
  */
 //@ requires standing === "verified" || standing === "incomplete" || standing === "failed" || standing === "unverified" || standing === "unchanged"
 //@ ensures \result === "CANCELLED" <==> stopped
-//@ ensures \result === "COMPLETED" <==> (!stopped && (standing === "verified" || standing === "unchanged"))
 //@ ensures \result === "FAILED" <==> (!stopped && standing === "failed")
-//@ ensures \result === "none" <==> (!stopped && (standing === "incomplete" || standing === "unverified"))
+//@ ensures \result === "COMPLETED" <==> (!stopped && standing !== "failed")
 export function statementResult(stopped: boolean, standing: "verified" | "incomplete" | "failed" | "unverified" | "unchanged"):
-  "CANCELLED" | "COMPLETED" | "FAILED" | "none" {
+  "CANCELLED" | "COMPLETED" | "FAILED" {
   if (stopped) return "CANCELLED";
-  if (standing === "verified" || standing === "unchanged") return "COMPLETED";
   if (standing === "failed") return "FAILED";
-  return "none";
+  return "COMPLETED";
+}
+
+/**
+ * `tesota verify`'s exit code for a receipt it wrote: 130 when verification
+ * stopped; 1 when a check ran and showed the change wrong; 0 when the
+ * receipt stands `verified` or `unchanged`; and 4 when it stands
+ * `incomplete` or `unverified`, which leaves findings for a reviewer. Exit 3,
+ * "could not verify", is for runs that write no receipt, so no standing maps
+ * to it.
+ */
+//@ requires standing === "verified" || standing === "incomplete" || standing === "failed" || standing === "unverified" || standing === "unchanged"
+//@ ensures \result === 130 <==> stopped
+//@ ensures \result === 1 <==> (!stopped && standing === "failed")
+//@ ensures \result === 0 <==> (!stopped && (standing === "verified" || standing === "unchanged"))
+//@ ensures \result === 4 <==> (!stopped && (standing === "incomplete" || standing === "unverified"))
+export function verifyExit(stopped: boolean, standing: "verified" | "incomplete" | "failed" | "unverified" | "unchanged"): number {
+  if (stopped) return 130;
+  if (standing === "failed") return 1;
+  if (standing === "verified" || standing === "unchanged") return 0;
+  return 4;
 }
 
 /**

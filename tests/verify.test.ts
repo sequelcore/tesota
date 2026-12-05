@@ -78,16 +78,15 @@ it("runs declared checks as committed at the base, and not when the change edits
   write(root, { ".tesota/checks.json": JSON.stringify({ checks: [{ command: "node -e 0", folder: "" }] }) });
   commit(root, "weaken the checks");
   const edited = await verify(root, "--base", base, "--owner", "octocat");
-  expect(edited.code).toBe(3);
+  expect(edited.code).toBe(4);
   expect(edited.out).not.toMatch(/^ {2}passed +node/mu);
   expect(edited.out).toContain(".tesota/checks.json differs from the base");
   expect(edited.out).toContain("changes the command or selection of check script .tesota/checks.json");
 
-  // With --json, stdout holds a Statement or nothing; a receipt that neither completed nor failed goes to stderr.
+  // With --json, a finished verification always writes its Statement; the standing tells a reviewer's findings from a pass.
   const json = await verify(root, "--base", base, "--json", "--owner", "octocat");
-  expect([json.code, json.out]).toEqual([3, ""]);
-  expect(json.error).toContain("no Statement");
-  expect(json.error).toContain("## Tesota receipt");
+  expect([json.code, json.error]).toEqual([4, ""]);
+  expect(JSON.parse(json.out)).toMatchObject({ predicate: { result: "COMPLETED", custom: { standing: "incomplete" } } });
 });
 
 it("runs no discovered checks in place of a declaration the change deleted", async () => {
@@ -100,7 +99,7 @@ it("runs no discovered checks in place of a declaration the change deleted", asy
   write(root, { "src/price.mjs": "export const total = (n) => n + 1;\n" });
   commit(root, "drop the declared checks");
   const deleted = await verify(root, "--base", base, "--owner", "octocat");
-  expect(deleted.code).toBe(3);
+  expect(deleted.code).toBe(4);
   expect(deleted.out).not.toMatch(/^ {2}passed +/mu);
   expect(deleted.out).toContain(".tesota/checks.json differs from the base");
 });
