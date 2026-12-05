@@ -1,6 +1,7 @@
 {
   "name": "tesota",
   "owner": { "name": "Sequel" },
+  "description": "Tesota's Claude Code plugin: verifies the agent's change before it finishes, and teaches it to write the proofs Tesota checks.",
   "plugins": [
     {
       "name": "tesota",
