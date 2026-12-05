@@ -43,6 +43,11 @@ from 0.1.0-alpha.10.
 - A proof's evidence names the `.dfy` and `.dfy.gen` files verification
   wrote or rewrote (`regenerated`), and the receipt says to commit them.
   CI fails when a committed proof file is out of date (#838).
+- A GitHub Action, `action.yml`, verifies a pull request or merge queue
+  entry and puts the receipt in the job summary. It fails the step when a
+  check failed or nothing could be verified, and, with `strict`, when a
+  project command was unstable. `tesota verify --statement <file>` writes
+  the Statement to a file beside the Markdown receipt.
 - A project command that fails runs once more, alone. If it then passes,
   it is `unstable`, a new outcome and verdict: neither a pass nor a
   failure, so the receipt is incomplete and asks the reviewer to decide.

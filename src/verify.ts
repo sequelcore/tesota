@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "./checkout-root.js";
@@ -16,11 +18,13 @@ import { statementResult, verifyExit } from "./verification/verdict-rule.js";
  * as `.tesota/checks.json` declares them at the base.
  */
 
-export const verifyUsage = "Usage: tesota verify --base <rev> [--json] [--owner <login or email>]\n";
+export const verifyUsage = "Usage: tesota verify --base <rev> [--json] [--statement <file>] [--owner <login or email>]\n";
 
 const help = `${verifyUsage}
 Verify the checkout as it stands, committed or not, against the commit <rev>,
 and write the receipt: Markdown, or an in-toto Statement with --json.
+--statement <file> also writes the Statement to <file>, as a CI job does to
+keep it beside the Markdown.
 
 Examples:
   tesota verify --base origin/main
@@ -41,15 +45,18 @@ function declarationAt(root: string, base: string): string | undefined {
   return shown.status === 0 ? createHash("sha256").update(shown.stdout).digest("hex") : undefined;
 }
 
-type Parsed = { readonly help: true } | { readonly base: string; readonly json: boolean; readonly owner?: string };
+type Parsed = { readonly help: true } | { readonly base: string; readonly json: boolean; readonly statement?: string; readonly owner?: string };
 
 function parsed(args: readonly string[]): Parsed | string {
   try {
     const { values } = parseArgs({ args: [...args], strict: true, allowPositionals: false,
-      options: { base: { type: "string" }, json: { type: "boolean" }, owner: { type: "string" }, help: { type: "boolean", short: "h" } } });
+      options: { base: { type: "string" }, json: { type: "boolean" }, statement: { type: "string" }, owner: { type: "string" },
+        help: { type: "boolean", short: "h" } } });
     if (values.help === true) return { help: true };
     if (values.base === undefined || values.base.trim() === "") return "--base <rev> is required: the commit to verify the checkout against.";
-    return { base: values.base, json: values.json === true, ...values.owner === undefined ? {} : { owner: values.owner } };
+    if (values.statement?.trim() === "") return "--statement <file> needs a file to write the Statement to.";
+    return { base: values.base, json: values.json === true, ...values.statement === undefined ? {} : { statement: values.statement },
+      ...values.owner === undefined ? {} : { owner: values.owner } };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -85,8 +92,16 @@ export async function verifyCommand(args: readonly string[], cwd: string, write:
   }
   const standing = receiptStanding(receipt);
   const stopped = receipt.stopped !== undefined;
-  write.out(options.json ? `${JSON.stringify(receiptStatement(receipt, subject, new Date().toISOString(), statementResult(stopped, standing)), null, 2)}\n`
-    : `${receiptMarkdown(receipt, subject)}\n`);
+  const statement = `${JSON.stringify(receiptStatement(receipt, subject, new Date().toISOString(), statementResult(stopped, standing)), null, 2)}\n`;
+  // The file comes first, so a run that could not keep its Statement writes no receipt.
+  if (options.statement !== undefined) {
+    const file = resolve(cwd, options.statement);
+    try { writeFileSync(file, statement); } catch (error) {
+      write.error(`Could not write the Statement to ${file}: ${error instanceof Error ? error.message : String(error)}\n`);
+      return exit.notVerified;
+    }
+  }
+  write.out(options.json ? statement : `${receiptMarkdown(receipt, subject)}\n`);
   if (signal?.aborted === true) return exit.interrupted;
   return verifyExit(stopped, standing);
 }

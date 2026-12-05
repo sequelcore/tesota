@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { verifyCommand } from "../src/verify.js";
 import { commit, git, priceTest, repository, testedProject, useSettleHarness, write } from "./settle-harness.js";
@@ -55,6 +58,21 @@ it("fails when a test fails, and writes the receipt as Markdown without --json",
   expect(out).toContain("## Tesota receipt");
   expect(out).not.toContain("session `");
   expect(out).not.toContain("generation");
+}, 60_000);
+
+it("writes the Statement to a file with --statement, beside the Markdown receipt, and nothing when it cannot", async () => {
+  const { root, base } = bunProject();
+  write(root, addition("a * b"));
+  commit(root, "the change");
+  const file = join(mkdtempSync(join(tmpdir(), "tesota-statement-")), "statement.json");
+  const { code, out } = await verify(root, "--base", base, "--owner", "octocat", "--statement", file);
+  expect(code).toBe(1);
+  expect(out).toContain("## Tesota receipt");
+  const statement = JSON.parse(readFileSync(file, "utf8")) as { predicate: { result: string; custom: { standing: string } } };
+  expect(statement.predicate).toMatchObject({ result: "FAILED", custom: { standing: "failed" } });
+  const unwritable = await verify(root, "--base", base, "--owner", "octocat", "--statement", join(file, "inside-a-file.json"));
+  expect([unwritable.code, unwritable.out]).toEqual([3, ""]);
+  expect(unwritable.error).toContain("inside-a-file.json");
 }, 60_000);
 
 it("verifies uncommitted changes in the checkout as it stands", async () => {

@@ -48,7 +48,35 @@ often shallow: fetch the base before verifying.
 | 130 | Stopped; the receipt says what was running |
 
 With `--json`, stdout holds the Statement whenever a receipt was written;
-its `predicate.custom.standing` says which of these it is.
+its `predicate.custom.standing` says which of these it is. `--statement
+<file>` writes the Statement to a file and keeps the Markdown on stdout.
+
+## In GitHub Actions
+
+```yaml
+on: [pull_request, merge_group]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Install what the project's checks need first, as its own CI does.
+      - uses: sequelcore/tesota@v0.1.0-alpha.11
+```
+
+The action installs the Tesota release it belongs to, verifies the change
+against the pull request's base commit, or the merge queue's, and puts the
+receipt in the job summary. The step fails on exit 1, a check failed, and
+on exit 3, nothing could be verified. It passes on exit 4 with a warning:
+the findings are for a reviewer. With `strict: true` it also fails when a
+project command was unstable. Its outputs are `standing`, `exit-code` and
+`statement`, the Statement's path. Proofs need Dafny on the runner.
+
+Run it on `pull_request`, never `pull_request_target`, which would run a
+fork's code with the base repository's permissions. Start it as an
+advisory check, and require it once its failures prove real.
 
 ## What it records
 
