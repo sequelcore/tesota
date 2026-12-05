@@ -3,7 +3,7 @@ import { receiptFindings, receiptStanding, renderReceipt, type Receipt } from ".
 import { emptyReceipt } from "./receipts.js";
 import { receiptMarkdown, receiptStatement } from "../src/pull-request-receipt.js";
 
-const subject = { commit: "abc", owner: "octocat", stale: [], changedAfter: [] };
+const subject = { commit: "abc", owner: "octocat", stale: [], changedAfter: [], uncommitted: [] };
 
 it("exports the receipt as a Statement about the commit, with the base, what the commit no longer holds and no provider", () => {
   const statement = receiptStatement(emptyReceipt, { ...subject, repository: "https://example.com/acme/app", stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },

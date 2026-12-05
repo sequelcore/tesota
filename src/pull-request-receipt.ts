@@ -1,5 +1,5 @@
 import { type Evidence, currentContent } from "./evidence.js";
-import { git, headCommit } from "./git.js";
+import { git, headCommit, pathBlobs } from "./git.js";
 import { type Receipt, renderReceipt } from "./receipt.js";
 
 /**
@@ -24,6 +24,8 @@ interface Subject {
   readonly stale: readonly string[];
   /** The files whose content in the commit differs from what verification saw (`changedAfter`), or `unreadable`. */
   readonly changedAfter: readonly string[] | "unreadable";
+  /** Those of `changedAfter` the checkout still holds as verification saw them: the commit doesn't hold that change yet. */
+  readonly uncommitted: readonly string[];
 }
 
 /** An `origin` remote as an HTTPS URL without `.git`: `git@host:owner/repo.git` and `ssh://git@host/owner/repo` included. */
@@ -74,6 +76,16 @@ async function changedAfter(root: string, receipt: Receipt, commit: string): Pro
   return paths.filter((path) => !recorded.has(path) || (held.get(path) ?? null) !== recorded.get(path));
 }
 
+/** Those of `paths` whose content in the checkout is what the receipt records, a missing file counting as null. */
+async function heldInCheckout(root: string, receipt: Receipt, paths: readonly string[]): Promise<string[]> {
+  if (receipt.changed === "unreadable" || paths.length === 0) return [];
+  const recorded = new Map<string, string | null>(receipt.changed.map(({ path, blob }) => [path, blob]));
+  const prefix = await git(root, ["rev-parse", "--show-prefix"]);
+  const checkout = prefix === undefined ? undefined : await pathBlobs(root, paths, prefix.trimEnd());
+  if (checkout === undefined) return [];
+  return paths.filter((path) => recorded.has(path) && checkout.get(path) === recorded.get(path));
+}
+
 /**
  * The facts `tesota verify` adds to a receipt in the project at `root`, or
  * why it cannot; `owner` is who is accountable, Git's `user.email` unless given.
@@ -93,8 +105,9 @@ export async function subjectOf(root: string, receipt: Receipt, owner?: string):
     ...(receipt.codeEvidence.models ?? []).map(({ path, evidence }) => ({ name: path, evidence }))];
   const stale: string[] = [];
   for (const { name, evidence } of checked) if (!await current(root, evidence)) stale.push(name);
-  return { commit, ...repository === undefined ? {} : { repository }, owner, stale,
-    changedAfter: await changedAfter(root, receipt, commit) };
+  const after = await changedAfter(root, receipt, commit);
+  return { commit, ...repository === undefined ? {} : { repository }, owner, stale, changedAfter: after,
+    uncommitted: after === "unreadable" ? [] : await heldInCheckout(root, receipt, after) };
 }
 
 /** The page that describes the receipt's format, the Statement's `predicateType`. */
@@ -110,7 +123,8 @@ function commitDescriptor(commit: string, repository: string | undefined): objec
  * process evidence proposal's predicate fields; `result` is the process
  * result its standing states truthfully (`statementResult`). The receipt
  * itself is the predicate's `custom`, beside the base commit, the evidence
- * the commit no longer holds and the files changed after the receipt.
+ * the commit no longer holds and the files whose content in the commit
+ * differs from what the receipt records.
  */
 export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: string, result: "CANCELLED" | "COMPLETED" | "FAILED"): object {
   return {
@@ -129,11 +143,25 @@ export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: 
   };
 }
 
+const codeList = (paths: readonly string[]): string => paths.map((path) => `\`${path}\``).join(", ");
+
+/** The notices for files whose content in the commit isn't what verification saw, telling a change not committed yet from the rest. */
+function differenceNotices(changedAfter: readonly string[], uncommitted: readonly string[]): string[] {
+  const pending = new Set(uncommitted);
+  const differing = changedAfter.filter((path) => !pending.has(path));
+  return [
+    ...uncommitted.length === 0 ? [] : [`**Not committed yet:** the checkout holds what Tesota verified in these files, ` +
+      `but this commit doesn't, so nothing below covers them until the change is committed as it is: ${codeList(uncommitted)}.`, ""],
+    ...differing.length === 0 ? [] : [`**Not what Tesota verified:** this commit's content of these files differs from what ` +
+      `Tesota verified, so nothing below covers it: ${codeList(differing)}.`, ""],
+  ];
+}
+
 /**
  * The receipt as Markdown for a pull request: what it is bound to, the
- * evidence the commit no longer holds, the files changed after the receipt,
- * and the receipt as the reviewer reads it, fenced so no Markdown in it
- * renders.
+ * evidence the commit no longer holds, the files whose content in the commit
+ * differs from what verification saw, those of them not committed yet, and
+ * the receipt as the reviewer reads it, fenced so no Markdown in it renders.
  */
 export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
   const text = renderReceipt(receipt);
@@ -150,9 +178,8 @@ export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
     ...subject.stale.length === 0 ? [] : [`**Not this commit's content:** what these checked has changed since they ran: ` +
       `${subject.stale.map((name) => `\`${name}\``).join(", ")}. Their results below describe the earlier content.`, ""],
     ...subject.changedAfter === "unreadable"
-      ? ["**Not compared:** Git could not tell which files this commit changed after the receipt.", ""]
-      : subject.changedAfter.length === 0 ? [] : [`**Changed after the receipt:** this commit's content of these files ` +
-        `differs from what Tesota verified, so nothing below covers it: ${subject.changedAfter.map((path) => `\`${path}\``).join(", ")}.`, ""],
+      ? ["**Not compared:** Git could not tell which of this commit's files differ from what Tesota verified.", ""]
+      : differenceNotices(subject.changedAfter, subject.uncommitted),
     `${fence}text`,
     text,
     fence,

@@ -49,7 +49,7 @@ it("says stopped runs verified nothing and claims no method", () => {
 });
 
 it("exports fenced plain text without interpreting receipt content", () => {
-  const markdown = receiptMarkdown(synthetic, { commit: "abc", owner: "octocat", stale: [], changedAfter: [] });
+  const markdown = receiptMarkdown(synthetic, { commit: "abc", owner: "octocat", stale: [], changedAfter: [], uncommitted: [] });
   const fenced = markdown.slice(markdown.indexOf("```text") + 8, markdown.lastIndexOf("```"));
   expect(fenced.trimEnd()).toBe(renderReceipt(synthetic));
 });

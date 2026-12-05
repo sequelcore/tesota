@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { decisions, methodStanding, runStanding, verdictTone } from "../src/verification/verdict-rule.js";
+import { checkEnd, decisions, methodStanding, runStanding, statementResult, verdictTone } from "../src/verification/verdict-rule.js";
 
 it("counts only the findings that decide", () => {
   expect(decisions([])).toBe(0);
@@ -35,4 +35,29 @@ it("calls a run verified only with passing evidence, every changed path covered,
   expect(runStanding(true, false, 1, true, 1, 0, [], [], [])).toBe("failed");
   expect(runStanding(true, true, 0, false, 1, 0, [], [], [])).toBe("incomplete");
   expect(runStanding(false, true, 0, true, 0, 0, [], [], [])).toBe("failed");
+});
+
+it("ends a proof or command on its outcome, and a model only on an observed violation, stale evidence always a gap", () => {
+  expect(checkEnd("proof", true, "passed", "not_started", false)).toBe("gap");
+  expect(checkEnd("proof", false, "passed", "not_started", false)).toBe("passed");
+  expect(checkEnd("proof", false, "vacuous", "not_started", false)).toBe("gap");
+  expect(checkEnd("command", false, "failed", "not_started", false)).toBe("failed");
+  expect(checkEnd("model", true, "passed", "passed", false)).toBe("gap");
+  expect(checkEnd("model", false, "passed", "passed", false)).toBe("passed");
+  expect(checkEnd("model", false, "passed", "passed", true)).toBe("failed");
+  expect(checkEnd("model", false, "failed", "deadlocked", false)).toBe("failed");
+  expect(checkEnd("model", false, "failed", "assumption_failed", false)).toBe("failed");
+  expect(checkEnd("model", false, "vacuous", "vacuous", true)).toBe("gap");
+  expect(checkEnd("model", false, "vacuous", "passed", false)).toBe("gap");
+  expect(checkEnd("model", false, "passed", "vacuous", false)).toBe("gap");
+});
+
+it("states a result only when one is true: cancelled when stopped, completed when verified or unchanged, failed when a check failed", () => {
+  expect(statementResult(true, "verified")).toBe("CANCELLED");
+  expect(statementResult(true, "failed")).toBe("CANCELLED");
+  expect(statementResult(false, "verified")).toBe("COMPLETED");
+  expect(statementResult(false, "unchanged")).toBe("COMPLETED");
+  expect(statementResult(false, "failed")).toBe("FAILED");
+  expect(statementResult(false, "incomplete")).toBe("none");
+  expect(statementResult(false, "unverified")).toBe("none");
 });

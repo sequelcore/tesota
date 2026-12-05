@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { below, builtIn, holds, owner, pinnedIn } from "../src/verification/project-rule.js";
+import { below, builtIn, checkScript, holds, owner, pinnedIn } from "../src/verification/project-rule.js";
 import { findProjects, inFolder, owningProjects, packageTest, suggestChecks } from "../src/projects.js";
 
 /**
@@ -159,9 +159,18 @@ it("recognizes build markers and version-only directories independently", () => 
   expect(builtIn(["*.csproj"], ["App.csproj"])).toBe(true);
   expect(builtIn(["*.csproj"], ["App.csproj.bak"])).toBe(false);
   expect(builtIn(["pom.xml"], ["my-pom.xml"])).toBe(false);
+  expect(builtIn(["*.csproj"], ["README.md", "App.csproj"])).toBe(true);
   expect(pinnedIn(["pom.xml"], [".java-version"], [".java-version"])).toBe(true);
   expect(pinnedIn(["pom.xml"], [".java-version"], ["pom.xml", ".java-version"])).toBe(false);
   expect(pinnedIn(["pom.xml"], [".java-version"], [])).toBe(false);
+});
+
+it("runs a package's check alone, and otherwise only its typecheck, lint and test", () => {
+  expect(checkScript("check", true)).toBe(true);
+  expect(checkScript("lint", true)).toBe(false);
+  for (const name of ["typecheck", "lint", "test"]) expect(checkScript(name, false)).toBe(true);
+  expect(checkScript("check", false)).toBe(false);
+  expect(checkScript("build", false)).toBe(false);
 });
 
 it("quotes a folder the shell would otherwise split", () => {
@@ -178,6 +187,7 @@ it("gives a changed file to the deepest project that holds it", async () => {
   expect(owner(["", "web", "web/app"], "web/app/a.ts")).toBe(2);
   expect(owner(["web/app", "", "web"], "web/b.ts")).toBe(2);
   expect(owner(["api", "web"], "docs/a.md")).toBe(-1);
+  expect(owner(["web/app", "web"], "web/app/a.ts")).toBe(0);
   const root = await repository({ "package.json": JSON.stringify({ scripts: { lint: "prettier" } }),
     "web/package.json": JSON.stringify({ scripts: { test: "vitest" } }), "api/go.mod": "module api\n" });
   const projects = suggestChecks(root);

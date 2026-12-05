@@ -30,6 +30,6 @@ lemma proofOutcome_ensures(cancelled: bool, timedOut: bool, started: bool, regen
   ensures (proofOutcome(cancelled, timedOut, started, regenerated, checkExit, verified).not_started? <==> ((!(cancelled) && !(timedOut)) && !(started)))
   ensures (cancelled ==> proofOutcome(cancelled, timedOut, started, regenerated, checkExit, verified).cancelled?)
   ensures (!(cancelled) ==> timedOut ==> proofOutcome(cancelled, timedOut, started, regenerated, checkExit, verified).timed_out?)
-  ensures (proofOutcome(cancelled, timedOut, started, regenerated, checkExit, verified).failed? ==> (started && (!(regenerated) || (checkExit != 0))))
+  ensures (proofOutcome(cancelled, timedOut, started, regenerated, checkExit, verified).failed? <==> (((!(cancelled) && !(timedOut)) && started) && (!(regenerated) || (checkExit != 0))))
 {
 }

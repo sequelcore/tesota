@@ -19,8 +19,12 @@ It also checks the receipt against the commit `HEAD` names:
 
 - **Stale evidence:** a proof or a test run whose files the commit no
   longer holds as they were checked.
-- **Changed after the receipt:** files the commit changed that the receipt
-  doesn't cover. Commit the change first for a receipt that matches it.
+- **Not committed yet:** files the checkout holds as Tesota verified them
+  but the commit doesn't. The receipt covers them once the change is
+  committed as it is.
+- **Not what Tesota verified:** files whose content in the commit differs
+  from what Tesota verified, as when the change was discarded or edited
+  and committed. The receipt doesn't cover them.
 
 ## For CI
 
