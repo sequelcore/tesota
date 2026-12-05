@@ -53,6 +53,8 @@ from 0.1.0-alpha.10.
 
 - Quint models are checked on Windows (#852).
 - Quint receipts state that deadlock is not checked (#851).
+- A pull request receipt says a verified change isn't committed yet,
+  instead of saying its files changed after the receipt (#850).
 
 ## [0.1.0-alpha.10] - 2026-11-06
 

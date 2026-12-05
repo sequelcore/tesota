@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { subjectOf } from "../src/pull-request-receipt.js";
+import { receiptMarkdown, subjectOf } from "../src/pull-request-receipt.js";
 import { receiptStanding, renderReceipt, type Receipt } from "../src/receipt.js";
 import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
 import { commit, contract, facts, folder, head, project, repository, settle, useSettleHarness, write } from "./settle-harness.js";
@@ -59,7 +59,21 @@ it("the export still catches content edited after a passing settled receipt (#61
   expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: [], changedAfter: [] });
   write(root, { "value.js": "999\n" });
   commit(root, "later edit");
-  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: ["bun run check"], changedAfter: ["value.js"] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: ["bun run check"], changedAfter: ["value.js"], uncommitted: [] });
+});
+
+it("tells a change the commit doesn't hold yet from one discarded, and still covers neither", async () => {
+  const root = repository({ "value.js": "1\n" });
+  write(root, { "value.js": "2\n" });
+  const receipt = await settle(root);
+  const pending = await subjectOf(root, receipt, "octocat");
+  expect(pending).toMatchObject({ changedAfter: ["value.js"], uncommitted: ["value.js"] });
+  if (typeof pending === "string") throw new Error(pending);
+  const markdown = receiptMarkdown(receipt, pending);
+  expect(markdown).toContain("`value.js`");
+  expect(markdown).not.toMatch(/changed after/iu);
+  write(root, { "value.js": "1\n" });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ changedAfter: ["value.js"], uncommitted: [] });
 });
 
 it("leaves a receipt verifying nothing, with what the checkout holds, when stopped before any check", async () => {
