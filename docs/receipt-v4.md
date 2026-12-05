@@ -32,6 +32,7 @@ literal output values.
     "custom": {
       "baseCommit": { "uri": "git+https://github.com/owner/repo@<base>", "digest": { "gitCommit": "<base>" } },
       "receipt": { "version": 4, "...": "..." },
+      "standing": "verified",
       "stale": [],
       "changedAfter": []
     },
@@ -55,7 +56,8 @@ literal output values.
 | `predicate.custom.receipt` | The receipt, specified below |
 | `predicate.custom.stale` | Proof, model and command names, and `source exercise: <test file>`, whose evidence fails the checkout hash or Git cleanliness check |
 | `predicate.custom.changedAfter` | The files whose content in the commit differs from what the receipt records (see below), or `"unreadable"` when Git could not tell |
-| `predicate.result` | The process result the receipt states truthfully, from the values the [agentic process evidence proposal](https://github.com/jfrog/agentic-process-evidence/blob/main/spec/agentic-process-evidence.md) defines: `CANCELLED` when verification stopped before it finished; otherwise `COMPLETED` when the receipt stands `verified` or `unchanged`, and `FAILED` when it stands `failed`. A receipt that stands `incomplete` or `unverified` has no truthful result, so no Statement is written for it |
+| `predicate.custom.standing` | The receipt's [standing](#standing): `verified`, `incomplete`, `failed`, `unverified` or `unchanged` |
+| `predicate.result` | The process result, from the values the [agentic process evidence proposal](https://github.com/jfrog/agentic-process-evidence/blob/main/spec/agentic-process-evidence.md) defines: `CANCELLED` when verification stopped before it finished; `FAILED` when the receipt stands `failed`; otherwise `COMPLETED`. `COMPLETED` says verification finished, not that it verified the change: read `custom.standing` for that |
 | `predicate.owner` | Who is accountable: `--owner`, or else Git's `user.email` |
 | `predicate.startTimestamp`, `predicate.endTimestamp` | The receipt's `startedAt` and `settledAt` |
 | `createdAt` | When the Statement was written |

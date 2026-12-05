@@ -8,7 +8,7 @@ import { suggestChecks } from "./projects.js";
 import { receiptMarkdown, receiptStatement, subjectOf } from "./pull-request-receipt.js";
 import { receiptStanding } from "./receipt.js";
 import { settleDiff } from "./settle.js";
-import { statementResult } from "./verification/verdict-rule.js";
+import { statementResult, verifyExit } from "./verification/verdict-rule.js";
 
 /**
  * `tesota verify --base <rev>`: the receipt for the checkout as it stands
@@ -26,11 +26,12 @@ Examples:
   tesota verify --base origin/main
   tesota verify --base "$(git merge-base origin/main HEAD)" --json
 
-Exit codes: 0 completed, 1 failed, 2 usage error, 3 could not verify.
+Exit codes: 0 verified, 1 a check failed, 2 usage error, 3 could not verify,
+4 findings for a reviewer, 130 stopped.
 `;
 
-/** The exit codes callers branch on. */
-const exit = { completed: 0, failed: 1, usage: 2, notVerified: 3, interrupted: 130 } as const;
+/** The exit codes of runs that write no receipt; a receipt's own code is `verifyExit`'s. */
+const exit = { completed: 0, usage: 2, notVerified: 3, interrupted: 130 } as const;
 
 export interface Output { out: (text: string) => void; error: (text: string) => void }
 
@@ -83,14 +84,9 @@ export async function verifyCommand(args: readonly string[], cwd: string, write:
     return exit.notVerified;
   }
   const standing = receiptStanding(receipt);
-  const result = statementResult(receipt.stopped !== undefined, standing);
-  if (!options.json) write.out(`${receiptMarkdown(receipt, subject)}\n`);
-  else if (result !== "none") write.out(`${JSON.stringify(receiptStatement(receipt, subject, new Date().toISOString(), result), null, 2)}\n`);
-  else {
-    // No Statement result says "incomplete" or "unverified" truthfully, so stdout stays empty and the receipt goes to stderr.
-    write.error(`The receipt stands ${standing}, neither completed nor failed, so Tesota writes no Statement for it.\n\n` +
-      `${receiptMarkdown(receipt, subject)}\n`);
-  }
+  const stopped = receipt.stopped !== undefined;
+  write.out(options.json ? `${JSON.stringify(receiptStatement(receipt, subject, new Date().toISOString(), statementResult(stopped, standing)), null, 2)}\n`
+    : `${receiptMarkdown(receipt, subject)}\n`);
   if (signal?.aborted === true) return exit.interrupted;
-  return result === "COMPLETED" ? exit.completed : result === "FAILED" ? exit.failed : exit.notVerified;
+  return verifyExit(stopped, standing);
 }

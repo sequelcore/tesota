@@ -15,7 +15,7 @@ it("exports the receipt as a code-verification Statement about the commit, with 
     predicate: {
       processType: "code-verification",
       custom: { baseCommit: { uri: `git+https://example.com/acme/app@${emptyReceipt.base}`, digest: { gitCommit: emptyReceipt.base } },
-        receipt: emptyReceipt, stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },
+        receipt: emptyReceipt, standing: "unchanged", stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },
       result: "COMPLETED", owner: "octocat", startTimestamp: emptyReceipt.startedAt, endTimestamp: emptyReceipt.settledAt },
     createdAt: "2026-10-26T00:00:00.000Z", createdBy: "tesota" });
 });

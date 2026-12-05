@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checkEnd, decisions, methodStanding, runStanding, statementResult, verdictTone } from "../src/verification/verdict-rule.js";
+import { checkEnd, decisions, methodStanding, runStanding, statementResult, verdictTone, verifyExit } from "../src/verification/verdict-rule.js";
 
 it("counts only the findings that decide", () => {
   expect(decisions([])).toBe(0);
@@ -52,12 +52,22 @@ it("ends a proof or command on its outcome, and a model only on an observed viol
   expect(checkEnd("model", false, "passed", "vacuous", false)).toBe("gap");
 });
 
-it("states a result only when one is true: cancelled when stopped, completed when verified or unchanged, failed when a check failed", () => {
+it("states the process result: cancelled when stopped, failed when a check failed, completed whenever verification finished otherwise", () => {
   expect(statementResult(true, "verified")).toBe("CANCELLED");
   expect(statementResult(true, "failed")).toBe("CANCELLED");
   expect(statementResult(false, "verified")).toBe("COMPLETED");
   expect(statementResult(false, "unchanged")).toBe("COMPLETED");
+  expect(statementResult(false, "incomplete")).toBe("COMPLETED");
+  expect(statementResult(false, "unverified")).toBe("COMPLETED");
   expect(statementResult(false, "failed")).toBe("FAILED");
-  expect(statementResult(false, "incomplete")).toBe("none");
-  expect(statementResult(false, "unverified")).toBe("none");
+});
+
+it("exits 0 only when verified or unchanged, 1 when a check failed, 4 when a reviewer has findings, and 130 when stopped", () => {
+  expect(verifyExit(false, "verified")).toBe(0);
+  expect(verifyExit(false, "unchanged")).toBe(0);
+  expect(verifyExit(false, "failed")).toBe(1);
+  expect(verifyExit(false, "incomplete")).toBe(4);
+  expect(verifyExit(false, "unverified")).toBe(4);
+  expect(verifyExit(true, "verified")).toBe(130);
+  expect(verifyExit(true, "failed")).toBe(130);
 });

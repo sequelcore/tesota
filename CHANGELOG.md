@@ -15,8 +15,8 @@ from 0.1.0-alpha.10.
 
 - `tesota verify --base <rev>` verifies the checkout as it stands against a
   commit and writes the receipt as Markdown, or as an in-toto Statement
-  with `--json`. Exit codes: 0 completed, 1 failed, 2 usage error, 3 could
-  not verify (#856, #857).
+  with `--json`. Exit codes: 0 verified, 1 a check failed, 2 usage error,
+  3 could not verify, 4 findings for a reviewer, 130 stopped (#856, #857).
 
 ### Changed
 
@@ -35,6 +35,11 @@ from 0.1.0-alpha.10.
   `preexisting`, and a pass reads `passed`. The Statement carries no
   `providers`. The Markdown receipt drops the request and attribution
   wording. Nothing reads receipts of versions 2 and 3.
+- `--json` writes the Statement for every receipt, with the standing in
+  `predicate.custom.standing`; an incomplete or unverified receipt is
+  `COMPLETED`, not withheld. Exit 3 now means only that no receipt was
+  written, and exit 4 that verification finished with findings for a
+  reviewer.
 - The Statement's predicate names `processType` `code-verification`, which
   the agentic process evidence proposal requires. It leaves out the
   proposal's `providers`, because Tesota runs no agent.

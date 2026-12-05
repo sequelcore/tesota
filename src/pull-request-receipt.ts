@@ -1,6 +1,6 @@
 import { type Evidence, currentContent } from "./evidence.js";
 import { git, headCommit, pathBlobs } from "./git.js";
-import { type Receipt, renderReceipt } from "./receipt.js";
+import { type Receipt, receiptStanding, renderReceipt } from "./receipt.js";
 
 /**
  * The receipt for a pull request (`tesota verify`): Markdown for the pull
@@ -133,7 +133,7 @@ export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: 
     predicateType,
     predicate: {
       processType: "code-verification",
-      custom: { baseCommit: commitDescriptor(receipt.base, subject.repository), receipt, stale: subject.stale, changedAfter: subject.changedAfter },
+      custom: { baseCommit: commitDescriptor(receipt.base, subject.repository), receipt, standing: receiptStanding(receipt), stale: subject.stale, changedAfter: subject.changedAfter },
       result,
       owner: subject.owner,
       startTimestamp: receipt.startedAt,

@@ -43,11 +43,12 @@ often shallow: fetch the base before verifying.
 | 0 | Verified, or nothing to verify in the changed lines |
 | 1 | A check failed |
 | 2 | Usage error |
-| 3 | Could not verify: a gap, a flag that needs a reviewer, a missing base commit, or no change |
+| 3 | Could not verify, and wrote no receipt: a missing base commit, no change, or no one accountable |
+| 4 | Verification finished with findings for a reviewer: a gap or a flag |
 | 130 | Stopped; the receipt says what was running |
 
-With `--json`, stdout holds the Statement or nothing: a receipt that is
-neither completed nor failed goes to stderr as Markdown, with exit 3.
+With `--json`, stdout holds the Statement whenever a receipt was written;
+its `predicate.custom.standing` says which of these it is.
 
 ## What it records
 
