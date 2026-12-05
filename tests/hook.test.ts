@@ -104,3 +104,14 @@ it("ships the Claude Code plugin at Tesota's own version, running the hooks this
   expect(Object.fromEntries(Object.entries(hooks).map(([event, groups]) => [event, groups.flatMap((group) => group.hooks.map(({ command }) => command))])))
     .toEqual({ SessionStart: ["tesota hook claude-code session-start"], Stop: ["tesota hook claude-code stop"] });
 });
+
+it("lists the formal-verification skill beside the plugin, pinned to one canasta commit and depended on by nothing", () => {
+  const read = (path: string): unknown => JSON.parse(readFileSync(join(process.cwd(), path), "utf8"));
+  const { plugins } = read(".claude-plugin/marketplace.json") as { plugins: { name: string; source: unknown }[] };
+  expect(plugins.find(({ name }) => name === "canasta-verification")?.source).toMatchObject({
+    source: "git-subdir", url: "https://github.com/Sequela02/canasta.git", path: "skills/workflow/formal-verification",
+    sha: expect.stringMatching(/^[0-9a-f]{40}$/u),
+  });
+  // A missing dependency stops a plugin from loading; the hooks must not hang on an optional skill.
+  expect(read("plugin/.claude-plugin/plugin.json")).not.toHaveProperty("dependencies");
+});

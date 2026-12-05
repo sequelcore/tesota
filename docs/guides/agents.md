@@ -38,6 +38,22 @@ The receipt and the session's state live in the Git folder, under
 Verification can take minutes, and the hook allows 30 of them. A turn that
 changed nothing since the last verification reuses its result.
 
+### Writing proofs
+
+Tesota proves the contracts a change carries; it doesn't teach the agent to
+write them. The same marketplace lists the formal-verification skill from
+[canasta](https://github.com/Sequela02/canasta), which does: LemmaScript
+contracts, proofs with Dafny, and what a proof covers. Install it if you
+want the agent to write proofs:
+
+```text
+/plugin install canasta-verification --marketplace sequelcore/tesota
+```
+
+The skill comes from one canasta commit, which this repository pins, and
+the plugin works without it. If you install canasta itself, you already
+have the skill; installing it here too loads it twice.
+
 ## Requirements and limits
 
 - The plugin runs the `tesota` on the `PATH`.
