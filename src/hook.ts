@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { git } from "./git.js";
 import { parseJson } from "./json.js";
 import { type Output, verifyCommand } from "./verify.js";
-import { type StopDecision, stopBlocks, stopDecision } from "./verification/stop-rule.js";
+import { reusesVerification, type StopDecision, stopBlocks, stopDecision } from "./verification/stop-rule.js";
 
 /**
  * `tesota hook claude-code <session-start|stop>`: Claude Code's hooks. Session
@@ -20,9 +20,9 @@ export const hookUsage = "Usage: tesota hook claude-code <session-start|stop> [-
 const help = `${hookUsage}
 Claude Code's hooks, as the Tesota plugin installs them. session-start
 records the commit HEAD names as the session's base. stop verifies the
-checkout against it when it changed since the last verification, and sends
-the agent back to work while a check fails, at most --cap times in a row
-(default 3). Any other outcome lets it finish; a receipt with findings for a
+checkout against it when it changed since the last verification or that
+verification failed, and sends the agent back to work while a check fails,
+at most --cap times in a row (default 3). Any other outcome lets it finish; a receipt with findings for a
 reviewer, or one Tesota could not write, is shown to the user.
 
 Reads the hook's JSON on stdin. Exit codes: 0 the hook ran, its decision on
@@ -108,12 +108,13 @@ function saveState(files: SessionFiles, state: SessionState): void {
 
 /**
  * How verification ends for the checkout as it stands: the last result when
- * nothing changed since (`fingerprint`), otherwise a new run, whose receipt is
- * saved for the agent and the user.
+ * nothing changed since (`fingerprint`) and it didn't fail
+ * (`reusesVerification`), otherwise a new run, whose receipt is saved for the
+ * agent and the user.
  */
 async function verification(root: string, base: string, current: string | undefined, state: SessionState | undefined, files: SessionFiles,
   signal: AbortSignal | undefined): Promise<{ readonly exit: number; readonly markdown: string; readonly problem: string }> {
-  if (current !== undefined && current === state?.fingerprint && state.exit !== undefined) {
+  if (current !== undefined && state?.exit !== undefined && reusesVerification(current === state.fingerprint, state.exit)) {
     let markdown = "";
     try { markdown = readFileSync(files.receipt, "utf8"); } catch { /* the receipt went away; the result stands */ }
     return { exit: state.exit, markdown, problem: "" };

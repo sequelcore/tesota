@@ -20,6 +20,17 @@ export function stopDecision(exit: number, continuing: boolean, blocks: number, 
   return sent < cap ? "block" : "give_up";
 }
 
+/**
+ * Whether a stop reuses the last verification instead of verifying again:
+ * only when the change is the same as then (`sameChange`) and that
+ * verification didn't fail (exit 1). A failure is verified again, so a fix
+ * outside the change, such as installing what a check needs, is seen.
+ */
+//@ ensures \result <==> (sameChange && lastExit !== 1)
+export function reusesVerification(sameChange: boolean, lastExit: number): boolean {
+  return sameChange && lastExit !== 1;
+}
+
 /** The blocks in a row after `decision`: one more than before a block, counted as `stopDecision` counts them; none after anything else. */
 //@ requires blocks >= 0
 //@ ensures decision === "block" ==> \result === (continuing ? blocks : 0) + 1
