@@ -20,6 +20,11 @@ Direction, without dates. The plan lives in
   existing one fits, such as one that runs without Java or .NET, Sequel
   may maintain one in its own package, held to the same comparison against
   a reference as any verifier Tesota adopts.
+- **Any language.** Tesota defines what evidence is and how it binds to a
+  change; tests, coverage, mutation and proofs plug into that for each
+  language. How is being studied
+  ([#892](https://github.com/sequelcore/tesota/issues/892)); today proofs
+  and the finer test checks cover only JavaScript and TypeScript.
 - **Build for a consumer that exists today.** A capability that claims to
   improve results is measured against the simplest alternative first.
 
