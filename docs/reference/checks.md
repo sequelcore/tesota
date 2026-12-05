@@ -14,9 +14,18 @@ records.
 - **One repository:** the one the current folder is in. A folder outside
   Git isn't verified.
 
+## Unstable commands
+
+A project command that fails runs once more, alone. When the second run
+passes, the command is `unstable`: not a pass, and not a failure of the
+change. The receipt asks the reviewer to decide, so it stands at best
+`incomplete`, and `tesota verify` exits 4 rather than 1. An unstable
+command never runs on the base. The receipt shows the last 20 lines of a
+failed or unstable command's output, and its JSON keeps both runs.
+
 ## Base comparison
 
-A failed project command runs on the base too. A failure isn't charged to
+A failed project command that fails again runs on the base too. A failure isn't charged to
 the change only when both test reports show every failing test failing
 there; otherwise it stays a failure with its origin unknown. A timeout
 stays unknown and never runs on the base.

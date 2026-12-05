@@ -127,7 +127,8 @@ export async function settle(root: string, base: string = head(root), signal?: A
 
 /** The receipt's detail lines, without the line naming its base. */
 export function facts(receipt: Receipt): string {
-  return receiptDetailLines(receipt).filter((line) => !line.startsWith("From ")).join("\n");
+  // A failed command's output varies by runner and computer; tests that read it read it apart.
+  return receiptDetailLines(receipt).filter((line) => !line.startsWith("From ") && !line.startsWith("                | ")).join("\n");
 }
 
 /** A base whose own test already fails, a change that fixes it and adds a test for a module the base lacks. */

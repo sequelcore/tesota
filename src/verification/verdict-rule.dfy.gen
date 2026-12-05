@@ -2,7 +2,7 @@
 
 datatype Standing = decide | gap | holds
 
-datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started
+datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started | unstable
 
 datatype ModelRun = assumption_failed | deadlocked | passed | vacuous | violated | malformed | timed_out | cancelled | not_started
 
@@ -99,7 +99,7 @@ lemma checkEnd_ensures(kind: string, stale: bool, outcome: ProofOutcome, run: Mo
   ensures ((checkEnd(kind, stale, outcome, run, faultPasses) == "passed") <==> ((!(stale) && outcome.passed?) && ((kind != "model") || (run.passed? && !(faultPasses)))))
   ensures (((checkEnd(kind, stale, outcome, run, faultPasses) == "passed") || (checkEnd(kind, stale, outcome, run, faultPasses) == "failed")) || (checkEnd(kind, stale, outcome, run, faultPasses) == "gap"))
   ensures (stale ==> (checkEnd(kind, stale, outcome, run, faultPasses) == "gap"))
-  ensures ((kind != "model") ==> (((outcome.vacuous? || outcome.not_started?) || outcome.timed_out?) || outcome.cancelled?) ==> (checkEnd(kind, stale, outcome, run, faultPasses) == "gap"))
+  ensures ((kind != "model") ==> ((((outcome.vacuous? || outcome.not_started?) || outcome.timed_out?) || outcome.cancelled?) || outcome.unstable?) ==> (checkEnd(kind, stale, outcome, run, faultPasses) == "gap"))
   ensures ((kind == "model") ==> ((((run.malformed? || run.vacuous?) || run.timed_out?) || run.cancelled?) || run.not_started?) ==> (checkEnd(kind, stale, outcome, run, faultPasses) == "gap"))
 {
 }

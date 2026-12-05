@@ -74,6 +74,8 @@ export interface CommandRun {
   readonly origin?: CommandOrigin;
   /** The actual comparable base execution, including an explicit not-started comparison when unavailable. */
   readonly baseline?: { readonly outcome: CommandOutcome; readonly output: string };
+  /** The command's second run alone, after it failed; it is `unstable` when this run passed. */
+  readonly rerun?: { readonly outcome: CommandOutcome; readonly output: string };
 }
 
 /** Whether the change, the base already, or neither run can tell, is why a command fails (`checkOrigin`), and what showed it. */
@@ -103,7 +105,8 @@ function bytes(root: string, path: string): Buffer | undefined {
 export async function runCommands(root: string, projects: readonly ProjectChecks[], changed: readonly string[],
   signal: AbortSignal, ops: OperationSink = noOperations, base?: string): Promise<CommandRun[]> {
   const ran = await commandRuns(root, projects, changed, signal, ops);
-  const compared = ran.filter(({ outcome }) => outcome === "failed" || outcome === "passed");
+  // An unstable command passed once on the change, so the base can't tell why it failed: it is not compared.
+  const compared = ran.filter(({ run }) => run.evidence.outcome === "failed" || run.evidence.outcome === "passed");
   if (base === undefined || compared.length === 0) return ran.map(({ run }) => run);
   const comparisons = new Map((await originsOnBase(root, base, compared, changed, signal, ops)).map((comparison, k) => [compared[k], comparison]));
   return ran.map((each) => ({ ...each.run, ...comparisons.get(each) }));
@@ -149,14 +152,19 @@ async function commandRuns(root: string, projects: readonly ProjectChecks[], cha
       const { outcome } = ran;
       const output = ran.output ?? "";
       const { results } = ran;
+      // A failure runs once more by itself: one that then passes is unstable, never a pass, and not a failure of the change.
+      const again = outcome === "failed" && !signal.aborted
+        ? await ops.run({ method: "command_rerun", target: command }, execute, (rerun) => rerun.outcome) : undefined;
+      const rerun = again === undefined ? undefined : { outcome: again.outcome, output: again.output ?? "" };
       const failingTests = results === undefined ? undefined
         : [...results.tests].filter(([, status]) => status === "failed").map(([name]) => name).sort();
       runs.push({ project, check, outcome, results, ...probe === undefined ? {} : { probe }, run: { command, failingTests,
+        ...rerun === undefined ? {} : { rerun },
         ...project.approval === undefined ? {} : { declaration: { hash: project.approval.hash, index } },
         ...outcome === "timed_out" ? { origin: { cause: "unknown" as const,
           reason: "the check did not finish within its time limit; it was not rerun on the base" } } : {},
         evidence: { verifier: "command",
-        claim: `\`${command}\` passes with these changes.`, limits, outcome, output, durationMs: Date.now() - started, files: changed,
+        claim: `\`${command}\` passes with these changes.`, limits, outcome: rerun?.outcome === "passed" ? "unstable" : outcome, output, durationMs: Date.now() - started, files: changed,
         contentHash: hash } } });
     }
   }

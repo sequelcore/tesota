@@ -193,6 +193,7 @@ How a proof, command or model check counts, from how its evidence ended.
 | `failed` | It ran and failed, or verified nothing (`vacuous`) |
 | `not_run` | It could not start, ran past its limit, was stopped, or its evidence was invalidated because the checked content changed before the receipt settled |
 | `preexisting` | A command failed, and the base fails it the same way: its `origin.cause` is `preexisting` |
+| `unstable` | A command failed, then passed when it ran again alone. Neither a pass nor a failure of the change: the receipt is at best `incomplete` |
 
 ### CommandRun
 
@@ -204,6 +205,7 @@ How a proof, command or model check counts, from how its evidence ended.
 | `failingTests` | string[], optional | The failing tests' names, sorted, from the JUnit XML reports the command wrote. Absent when it wrote none |
 | `origin` | CommandOrigin, optional | Why it fails, or why a failing check passes now, from a run on the base. Present when the command failed or ran past its limit and verification compared it with the base |
 | `baseline` | { outcome, output }, optional | The comparable base run's outcome and output, or why the comparison never started |
+| `rerun` | { outcome, output }, optional | The command's second run alone, after it failed. Present whenever a failed command ran again; `evidence.output` keeps the first run's output |
 | `verdict` | GateVerdict | How the command counts |
 
 `origin` has `cause` and `reason`. `introduced`: the base passes, or some test
@@ -242,6 +244,7 @@ The `outcome` values are:
 | `timed_out` | It ran past its limit: 5 minutes for each proof process and each TLC run, 15 minutes for a command unless a declaration sets another |
 | `cancelled` | It was stopped |
 | `not_started` | It could not start, for example when Dafny is not installed; with `invalidated`, a run checked earlier content but the current content was not checked |
+| `unstable` | A command that exited non-zero, then exited 0 when it ran again alone. Only a command ends this way |
 
 ### TestExercise
 

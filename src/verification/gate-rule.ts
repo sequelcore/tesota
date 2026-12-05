@@ -5,15 +5,18 @@ import type { ProofOutcome } from "./proof-outcome-rule.js";
  * ended (`outcome`): `passed` when it held; `failed` when it ran and showed
  * the change wrong, or verified nothing (`vacuous`); `not_run` when it could
  * not start, ran past its limit or was stopped, so it shows nothing about the
- * change; `preexisting` for a command whose failure the base already had.
+ * change; `preexisting` for a command whose failure the base already had;
+ * `unstable` for a command that failed, then passed run again alone.
  */
-export type GateVerdict = "passed" | "failed" | "not_run" | "preexisting";
+export type GateVerdict = "passed" | "failed" | "not_run" | "preexisting" | "unstable";
 
 //@ ensures \result === "passed" <==> outcome === "passed"
 //@ ensures \result === "failed" <==> (outcome === "failed" || outcome === "vacuous")
 //@ ensures \result === "not_run" <==> (outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled")
+//@ ensures \result === "unstable" <==> outcome === "unstable"
 export function gateVerdict(outcome: ProofOutcome): GateVerdict {
   if (outcome === "passed") return "passed";
+  if (outcome === "unstable") return "unstable";
   if (outcome === "failed" || outcome === "vacuous") return "failed";
   return "not_run";
 }
@@ -27,6 +30,7 @@ export function gateVerdict(outcome: ProofOutcome): GateVerdict {
 //@ ensures \result === "failed" <==> !(preexisting && outcome === "failed") && (outcome === "failed" || outcome === "vacuous")
 //@ ensures \result === "not_run" <==> (outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled")
 //@ ensures \result === "preexisting" <==> (preexisting && outcome === "failed")
+//@ ensures \result === "unstable" <==> outcome === "unstable"
 export function commandVerdict(outcome: ProofOutcome, preexisting: boolean): GateVerdict {
   if (preexisting && outcome === "failed") return "preexisting";
   return gateVerdict(outcome);
