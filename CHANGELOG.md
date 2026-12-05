@@ -5,7 +5,7 @@ Each release of Tesota, newest first. The format follows
 the first stable release are prereleases. Numbers in parentheses are pull
 requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota).
 
-## [Unreleased]
+## [0.1.0-alpha.11] - 2026-12-05
 
 Tesota is now a verification tool for the coding agents you already use,
 not a coding agent. `tesota verify` is its one command; nothing migrates
@@ -500,7 +500,7 @@ The first published prerelease.
   (#492).
 - One folder's snapshots are taken one at a time across processes (#477).
 
-[Unreleased]: https://github.com/sequelcore/tesota/compare/v0.1.0-alpha.10...dev
+[0.1.0-alpha.11]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.11
 [0.1.0-alpha.10]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.9
 [0.1.0-alpha.8]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.8
