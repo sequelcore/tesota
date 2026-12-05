@@ -5,20 +5,7 @@
     {
       "name": "tesota",
       "source": "./plugin",
-      "description": "Keeps Claude Code from finishing a turn while tesota verify finds a failing check."
-    },
-    {
-      "name": "canasta-verification",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/Sequela02/canasta.git",
-        "path": "skills/workflow/formal-verification",
-        "sha": "a64c676d0c3bf2a94dad8b411c77ebc1fcf19a9d"
-      },
-      "strict": false,
-      "skills": ["./"],
-      "description": "The formal-verification skill from canasta: write LemmaScript contracts, prove them with Dafny, and judge what a proof covers.",
-      "license": "MIT"
+      "description": "Keeps Claude Code from finishing a turn while tesota verify finds a failing check, and teaches the agent to write the proofs it checks."
     }
   ]
 }

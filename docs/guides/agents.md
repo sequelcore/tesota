@@ -40,26 +40,20 @@ changed nothing since the last verification reuses its result.
 
 ### Writing proofs
 
-Tesota proves the contracts a change carries; it doesn't teach the agent to
-write them. The same marketplace lists the formal-verification skill from
-[canasta](https://github.com/Sequela02/canasta), which does: LemmaScript
-contracts, proofs with Dafny, and what a proof covers. Install it if you
-want the agent to write proofs:
-
-```text
-/plugin install canasta-verification --marketplace sequelcore/tesota
-```
-
-The skill comes from one canasta commit, which this repository pins, and
-the plugin works without it. If you install canasta itself, you already
-have the skill; installing it here too loads it twice.
+The plugin also adds a skill, `tesota:formal-verification`, that teaches
+the agent to write what Tesota checks: LemmaScript contracts written from
+the request, design models with a `tesota-model` header and a planted
+fault, and a report of what each proof covers. The agent loads it when it
+works on contracts or models, or when you ask for a proof.
 
 ## Requirements and limits
 
 - The plugin runs the `tesota` on the `PATH`.
 - `tesota hook claude-code stop --cap <n>` sets the times back; edit the
   hook command to change it.
-- Codex and other agents have no hooks in Tesota yet.
+- Codex and other agents have no hooks in Tesota yet. The skill is a
+  standard Agent Skills folder, `plugin/skills/formal-verification`; copy
+  it whole into the agent's skills folder.
 
 ## Related
 
