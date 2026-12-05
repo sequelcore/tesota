@@ -40,6 +40,9 @@ from 0.1.0-alpha.10.
   `COMPLETED`, not withheld. Exit 3 now means only that no receipt was
   written, and exit 4 that verification finished with findings for a
   reviewer.
+- A proof's evidence names the `.dfy` and `.dfy.gen` files verification
+  wrote or rewrote (`regenerated`), and the receipt says to commit them.
+  CI fails when a committed proof file is out of date (#838).
 - The Statement's predicate names `processType` `code-verification`, which
   the agentic process evidence proposal requires. It leaves out the
   proposal's `providers`, because Tesota runs no agent.

@@ -124,13 +124,17 @@ it.runIf(dafny)("proves without writing LemmaScript's run log into the project",
   expect(existsSync(join(root, ".lemmascript"))).toBe(false);
 }, 120_000);
 
-it.runIf(dafny)("regenerates an out-of-date proof before checking it, keeping the proof lines added by hand", async () => {
+it.runIf(dafny)("regenerates an out-of-date proof before checking it, keeping the proof lines added by hand, and names what it rewrote", async () => {
   const root = project({ "clamp.ts": clampFixed });
-  expect((await prove(root, "clamp.ts")).outcome).toBe("passed");
+  const first = await prove(root, "clamp.ts");
+  expect(first.outcome).toBe("passed");
+  expect(first.regenerated).toEqual(["clamp.dfy", "clamp.dfy.gen"]);
+  expect((await prove(root, "clamp.ts")).regenerated).toBeUndefined();
   appendFileSync(join(root, "clamp.dfy"), "\nlemma Added()\n  ensures true\n{}\n");
   writeFileSync(join(root, "clamp.ts"), clampFixed.replace("return value;", "return value + 0;"));
   const proof = await prove(root, "clamp.ts");
   expect(proof.outcome).toBe("passed");
+  expect(proof.regenerated).toEqual(["clamp.dfy", "clamp.dfy.gen"]);
   const dfy = readFileSync(join(root, "clamp.dfy"), "utf8");
   expect(dfy).toContain("lemma Added()");
   expect(dfy).toContain("value + 0");

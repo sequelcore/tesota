@@ -270,3 +270,11 @@ describe("what a proof covers (alpha.4)", () => {
     expect(renderReceipt(receipt)).not.toContain("Proved in LemmaScript's model");
   });
 });
+
+it("names the proof files verification regenerated, for the change to commit them", () => {
+  const regenerated = { ...proof, evidence: { ...proof.evidence, regenerated: ["src/add.dfy", "src/add.dfy.gen"] } };
+  const receipt: Receipt = { ...emptyReceipt, changed: [blob("src/add.ts")], codeEvidence: { ...emptyReceipt.codeEvidence, proofs: [regenerated] } };
+  expect(renderReceipt(receipt)).toContain(
+    "                regenerated src/add.dfy, src/add.dfy.gen: Tesota rewrote them to match the source; commit them with the change");
+  expect(renderReceipt({ ...receipt, codeEvidence: { ...receipt.codeEvidence, proofs: [proof] } })).not.toContain("regenerated");
+});

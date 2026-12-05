@@ -230,6 +230,7 @@ has no origin.
 | `contentHash` | string | Lowercase hex SHA-256 of the UTF-8 JSON array `[[path, content], …]` for `files` in order, `content` being the file's text or `null` when unreadable, as `JSON.stringify` writes it |
 | `proofInfo` | object, optional | LemmaScript's proof scope: `status: "read"` with selected `functions` (name, attached `clauses` and `bodyClauses`), typed `trusted` abstractions (name, annotation), and optional `semanticGap`; or `status: "unavailable"` with `reason`. Bound to the checked source hash |
 | `unreadSpecifications` | { line: number, text: string }[], optional | Source specification lines absent from LemmaScript's attached clauses. These are coverage gaps, even when another function proves. Lines are 1-based |
+| `regenerated` | string[], optional | The proof's `.dfy` and `.dfy.gen` files the run wrote or rewrote in the project, so the checkout differs from what was there before. Absent when it left them as they were |
 
 The `outcome` values are:
 
