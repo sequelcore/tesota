@@ -157,6 +157,40 @@ jobs:
           $environment = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
           $entries = @($environment.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) -split ';')
           if (@($entries | Where-Object { $_ -eq $folder }).Count -ne 1) { Write-Error "The user PATH holds Dafny's folder other than once: $entries"; exit 1 }
+  # The action in action.yml verifies each pull request with the binary built above, which the action installs as it would a release.
+  # Advisory: no rule requires it while the rate of its false failures is unknown.
+  verify:
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install Dafny for the proofs
+        env:
+          TESOTA_INSTALL_DIR: ${{ runner.temp }}/dafny-bin
+        run: |
+          sh install.sh dafny
+          echo "$TESOTA_INSTALL_DIR" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tesota-binaries
+          path: ${{ runner.temp }}/dist
+      - name: Serve the built files
+        working-directory: ${{ runner.temp }}/dist
+        run: |
+          (python3 -m http.server 8137 >/dev/null 2>&1 &)
+          for _ in $(seq 120); do curl -fsS -o /dev/null http://127.0.0.1:8137/SHA256SUMS && exit 0; sleep 0.5; done
+          exit 1
+      - uses: ./
+        env:
+          TESOTA_DOWNLOAD: http://127.0.0.1:8137
   # The whole check, on the tagged commit itself: a release is never published from a commit that fails it.
   check:
     if: startsWith(github.ref, 'refs/tags/v')

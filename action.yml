@@ -1,0 +1,92 @@
+name: Tesota verify
+description: Verify a pull request's change against its base and put the receipt in the job summary.
+branding:
+  icon: check-square
+  color: green
+inputs:
+  version:
+    description: The Tesota release to install, such as 0.1.0-alpha.11. Empty installs the release this action belongs to.
+    default: ""
+  base:
+    description: >-
+      The commit to verify against. Empty uses the pull request's base commit, or the merge queue's. The checkout
+      must hold it: check out with fetch-depth 0.
+    default: ""
+  owner:
+    description: Who is accountable for the change, a login or an email. Empty uses the pull request's author, or the actor.
+    default: ""
+  strict:
+    description: "true also fails the step when a project command was unstable: it failed, then passed run again alone."
+    default: "false"
+outputs:
+  standing:
+    description: "The receipt's standing: verified, incomplete, failed, unverified or unchanged. Empty when no receipt was written."
+    value: ${{ steps.verify.outputs.standing }}
+  exit-code:
+    description: The exit code of tesota verify.
+    value: ${{ steps.verify.outputs.exit-code }}
+  statement:
+    description: The path of the receipt's in-toto Statement, as JSON. The file is absent when no receipt was written.
+    value: ${{ steps.verify.outputs.statement }}
+runs:
+  using: composite
+  steps:
+    - name: Install Tesota
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        TESOTA_INSTALL_DIR: ${{ runner.temp }}/tesota-bin
+      run: |
+        version=${VERSION:-$(jq -r .version "$GITHUB_ACTION_PATH/package.json")}
+        if [ "$RUNNER_OS" = Windows ]; then
+          TESOTA_VERSION=$version powershell -NoProfile -ExecutionPolicy Bypass -File "$GITHUB_ACTION_PATH/install.ps1"
+        else
+          sh "$GITHUB_ACTION_PATH/install.sh" "$version"
+        fi
+        echo "$TESOTA_INSTALL_DIR" >> "$GITHUB_PATH"
+    - name: Verify the change
+      id: verify
+      shell: bash
+      env:
+        BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        OWNER: ${{ inputs.owner || github.event.pull_request.user.login || github.actor }}
+        STRICT: ${{ inputs.strict }}
+        STATEMENT: ${{ runner.temp }}/tesota-statement.json
+      run: |
+        if [ -z "$BASE" ]; then
+          echo "::error::Tesota needs a base commit: run on pull_request or merge_group, or set the base input."
+          exit 1
+        fi
+        receipt=$RUNNER_TEMP/tesota-receipt.md
+        status=0
+        tesota verify --base "$BASE" --owner "$OWNER" --statement "$STATEMENT" > "$receipt" || status=$?
+        echo "exit-code=$status" >> "$GITHUB_OUTPUT"
+        echo "statement=$STATEMENT" >> "$GITHUB_OUTPUT"
+        standing=""
+        unstable=0
+        if [ -f "$STATEMENT" ]; then
+          standing=$(jq -r .predicate.custom.standing "$STATEMENT")
+          unstable=$(jq '[.predicate.custom.receipt.codeEvidence.tests[]? | select(.verdict == "unstable")] | length' "$STATEMENT")
+        fi
+        echo "standing=$standing" >> "$GITHUB_OUTPUT"
+        # A job summary holds at most 1 MiB; a longer receipt is cut, and the Statement keeps all of it.
+        limit=1000000
+        if [ "$(wc -c < "$receipt")" -gt "$limit" ]; then
+          head -c "$limit" "$receipt" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n\n**Receipt cut at 1 MB.** The Statement holds all of it.\n' >> "$GITHUB_STEP_SUMMARY"
+        else
+          cat "$receipt" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        # 0 verified or unchanged, 4 findings for a reviewer: both pass. 1 a check failed, 3 nothing could be verified: both fail.
+        case $status in
+          0) echo "::notice::Tesota: $standing" ;;
+          4)
+            if [ "$STRICT" = true ] && [ "$unstable" -gt 0 ]; then
+              echo "::error::Tesota: $unstable project command(s) unstable, and strict is on"
+              exit 1
+            fi
+            echo "::warning::Tesota: $standing; the receipt has findings for a reviewer" ;;
+          1) echo "::error::Tesota: a check failed"; exit 1 ;;
+          3) echo "::error::Tesota could not verify the change; the log says why"; exit 1 ;;
+          *) echo "::error::tesota verify exited $status"; exit 1 ;;
+        esac
