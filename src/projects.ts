@@ -35,7 +35,7 @@ const languages: readonly { readonly tool: string; readonly markers: readonly st
 ];
 
 /** How many folders below the root the search reads, as `apps/web/client`. */
-export const PROJECT_DEPTH = 3;
+const PROJECT_DEPTH = 3;
 
 /** Folders that hold dependencies or build output, never a project of the repository's own; dot folders are skipped too. */
 export const skipped: ReadonlySet<string> = new Set(["node_modules", "vendor", "dist", "build", "out", "target", "bin", "obj",
@@ -50,7 +50,7 @@ function kindsIn(entries: readonly string[]): { present: string[]; pinned: strin
 }
 
 /** Whether a package declares a workspace, using package.json (npm/Bun) or pnpm's workspace file. */
-export function declaresWorkspaces(directory: string): boolean {
+function declaresWorkspaces(directory: string): boolean {
   if (existsSync(join(directory, "pnpm-workspace.yaml"))) return true;
   try {
     const manifest: unknown = parseJson(readFileSync(join(directory, "package.json"), "utf8"));
@@ -123,7 +123,7 @@ export function onPath(program: string): boolean {
  * The package manager's `run` for a package: the one its
  * `packageManager` field names, else its folder's lockfile's, else the first
  * found on the `PATH`; npm when none is, so the command fails as the
- * operator's own would.
+ * the user's own would.
  */
 export function packageRunner(directory: string): string {
   try {

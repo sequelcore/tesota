@@ -12,7 +12,7 @@ import { type Receipt, renderReceipt } from "./receipt.js";
  */
 
 /** What the receipt is bound to: the commit it describes, its repository, and who is accountable. */
-export interface Subject {
+interface Subject {
   readonly commit: string;
   /** The repository as an HTTPS URL, when its `origin` remote has one. */
   readonly repository?: string;
@@ -22,12 +22,12 @@ export interface Subject {
    * content the commit does not hold: changed or uncommitted since they ran.
    */
   readonly stale: readonly string[];
-  /** The files whose content in the commit differs from what the run left (`changedAfter`), or `unreadable`. */
+  /** The files whose content in the commit differs from what verification saw (`changedAfter`), or `unreadable`. */
   readonly changedAfter: readonly string[] | "unreadable";
 }
 
 /** An `origin` remote as an HTTPS URL without `.git`: `git@host:owner/repo.git` and `ssh://git@host/owner/repo` included. */
-export function httpsRepository(remote: string): string | undefined {
+function httpsRepository(remote: string): string | undefined {
   const url = remote.trim().replace(/\.git$/u, "");
   const scp = /^[\w.-]+@([\w.-]+):(?!\/)(.+)$/u.exec(url);
   if (scp !== null) return `https://${scp[1]}/${scp[2]}`;
@@ -58,17 +58,14 @@ async function commitBlobs(root: string, commit: string, paths: readonly string[
 }
 
 /**
- * The files whose content in `commit` differs from what the receipt's run
- * left: changed from the receipt's base with no record in the receipt,
+ * The files whose content in `commit` differs from what the receipt
+ * records: changed from the receipt's base with no record in the receipt,
  * edited since, or changed back. Compared by blob id, so line-ending
  * conversion on checkout changes nothing.
  */
 async function changedAfter(root: string, receipt: Receipt, commit: string): Promise<string[] | "unreadable"> {
   if (receipt.changed === "unreadable") return "unreadable";
-  // Before the first commit the base is the empty tree, which `hash-object` names for this repository's hash.
-  const from = receipt.base ?? (await git(root, ["hash-object", "-t", "tree", "--stdin"]))?.trim();
-  const diffed = from === undefined ? undefined
-    : await git(root, ["-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", "--relative", from, commit]);
+  const diffed = await git(root, ["-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", "--relative", receipt.base, commit]);
   if (diffed === undefined) return "unreadable";
   const recorded = new Map<string, string | null>(receipt.changed.map(({ path, blob }) => [path, blob]));
   const paths = [...new Set([...diffed.split("\0").filter((path) => path !== ""), ...recorded.keys()])].sort();
@@ -101,7 +98,7 @@ export async function subjectOf(root: string, receipt: Receipt, owner?: string):
 }
 
 /** The page that describes the receipt's format, the Statement's `predicateType`. */
-const predicateType = "https://github.com/sequelcore/tesota/blob/main/docs/receipt-v3.md";
+const predicateType = "https://github.com/sequelcore/tesota/blob/main/docs/receipt-v4.md";
 
 /** A commit as an in-toto resource descriptor, located in its repository when it has an HTTPS URL. */
 function commitDescriptor(commit: string, repository: string | undefined): object {
@@ -111,22 +108,17 @@ function commitDescriptor(commit: string, repository: string | undefined): objec
 /**
  * The receipt as an in-toto Statement about the commit, with the agentic
  * process evidence proposal's predicate fields; `result` is the process
- * result its standing states truthfully (`statementResult`). The custom
- * receipt retains requestJudgments verbatim, including text and capacity
- * omissions; those describe model context, never check evidence.
+ * result its standing states truthfully (`statementResult`). The receipt
+ * itself is the predicate's `custom`, beside the base commit, the evidence
+ * the commit no longer holds and the files changed after the receipt.
  */
 export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: string, result: "CANCELLED" | "COMPLETED" | "FAILED"): object {
-  const models = [...new Set([...receipt.requestReview.contractComparison.runs.flatMap((run) => [run.restatedBy, run.comparedBy]),
-    ...receipt.requestReview.openCases.model === undefined ? [] : [receipt.requestReview.openCases.model]].filter((model) => model !== undefined))];
   return {
     _type: "https://in-toto.io/Statement/v1",
     subject: [commitDescriptor(subject.commit, subject.repository)],
     predicateType,
     predicate: {
-      providers: [{ harness: { name: "tesota", version: receipt.engine },
-        ...models.length === 0 ? {} : { languageModels: models.map((model) => ({ inferenceProvider: model })) } }],
-      custom: { ...receipt.base === null ? {} : { baseCommit: commitDescriptor(receipt.base, subject.repository) },
-        receipt, stale: subject.stale, changedAfter: subject.changedAfter },
+      custom: { baseCommit: commitDescriptor(receipt.base, subject.repository), receipt, stale: subject.stale, changedAfter: subject.changedAfter },
       result,
       owner: subject.owner,
       startTimestamp: receipt.startedAt,
@@ -140,8 +132,8 @@ export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: 
 /**
  * The receipt as Markdown for a pull request: what it is bound to, the
  * evidence the commit no longer holds, the files changed after the receipt,
- * and the receipt as the operator read it, including each judge's supplied
- * and omitted request numbers, fenced so no Markdown in it renders.
+ * and the receipt as the reviewer reads it, fenced so no Markdown in it
+ * renders.
  */
 export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
   const text = renderReceipt(receipt);
@@ -150,10 +142,10 @@ export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
   return [
     "## Tesota receipt",
     "",
-    `Commit ${short(subject.commit)}${receipt.base === null ? "" : `, changes from ${short(receipt.base)}`}; Tesota ${receipt.engine}; ` +
+    `Commit ${short(subject.commit)}, changes from ${short(receipt.base)}; Tesota ${receipt.tesotaVersion}; ` +
       `${receipt.startedAt} to ${receipt.settledAt}.`,
     "",
-    "The receipt records observed differences. Its attribution limits and measurements are stated below; comparisons use the base commit.",
+    "The receipt records observed differences from the base commit.",
     "",
     ...subject.stale.length === 0 ? [] : [`**Not this commit's content:** what these checked has changed since they ran: ` +
       `${subject.stale.map((name) => `\`${name}\``).join(", ")}. Their results below describe the earlier content.`, ""],

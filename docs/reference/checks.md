@@ -1,15 +1,14 @@
 # Checks
 
 Every rule each check follows. [How verification works](../concepts/verification.md)
-explains why; [Receipt v3](../receipt-v3.md) specifies what the receipt
+explains why; [Receipt v4](../receipt-v4.md) specifies what the receipt
 records.
 
 ## Change scope
 
 - **The change:** everything in the checkout that differs from the commit
   `--base` names, committed or not: edits, deletions and untracked files.
-- **Attribution:** the receipt records `attribution: "diff"`. No history is
-  read to credit a change to anyone ([Receipt v3](../receipt-v3.md#run-metadata)).
+- **No history:** no commit history is read to credit a change to anyone.
 - **Gaps:** an unreadable file or one too large to hash can't show that
   nothing changed. Weakening checks compare with the base.
 - **One repository:** the one the current folder is in. A folder outside
@@ -19,7 +18,7 @@ records.
 
 A failed project command runs on the base too. A failure isn't charged to
 the change only when both test reports show every failing test failing
-there; otherwise it stays a failure with the attribution gap. A timeout
+there; otherwise it stays a failure with its origin unknown. A timeout
 stays unknown and never runs on the base.
 
 ## Proofs
@@ -35,7 +34,7 @@ A proof is conditional on `//@ assume`, `//@ extern`, `//@ skip`, selective
 qualifications.
 
 Selection and attachment come from LemmaScript's metadata;
-[dropped specifications and abstraction limits](../receipt-v2.md#evidence)
+[dropped specifications and abstraction limits](../receipt-v4.md#evidence)
 are gaps. Tesota's parser supplies positions only.
 
 A proof holds in LemmaScript's model of TypeScript:

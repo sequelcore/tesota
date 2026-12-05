@@ -53,7 +53,7 @@ fails when one differs from its package.
 - **Behavior, not wording:** what happened to files and which calls failed,
   not how a message reads.
 - **Isolated homes:** every test runs in a home folder of its own
-  (`tests/isolated-home.ts`), never the operator's.
+  (`tests/isolated-home.ts`), never the user's own.
 - **Real processes:** stop tests abort a check mid-run and a Git that
   never answers, to check that the receipt says what stopped.
 - **Guards:** lint limits cyclomatic complexity to 20.
@@ -192,7 +192,7 @@ The docs are for people and agents alike.
 | Using a feature | [Guides](README.md#guides) |
 | How it's built, and why | [Concepts](README.md#concepts) |
 | Exact commands, keys, files and rules | [Reference](README.md#reference) |
-| The receipt's format | [Receipt v3](receipt-v3.md); preserve the historical [v2](receipt-v2.md) path and meanings |
+| The receipt's format | [Receipt v4](receipt-v4.md); the historical [v3](receipt-v3.md) and [v2](receipt-v2.md) stay as published |
 | Direction and non-goals | [Roadmap](../ROADMAP.md) |
 | What each release changed | [Changelog](../CHANGELOG.md) |
 | Building and testing Tesota | This page |

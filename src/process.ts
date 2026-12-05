@@ -18,7 +18,7 @@ export interface ProcessRun {
 }
 
 /** What else a run may need: text for its standard input, its environment, and on Windows its command line as written. */
-export interface ProcessOptions {
+interface ProcessOptions {
   /** Standard output apart from errors, for tools that consume a process's records. */
   readonly onStdout?: (chunk: Buffer) => void;
   readonly input?: string;
@@ -28,7 +28,7 @@ export interface ProcessOptions {
 }
 
 /** The executable Bun would run on the current PATH. Shared by process runs and doctor; Node callers retain spawn's lookup. */
-export function processExecutable(executable: string, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): string | undefined {
+function processExecutable(executable: string, cwd: string = process.cwd(), env: NodeJS.ProcessEnv = process.env): string | undefined {
   const runtime = (globalThis as { Bun?: { which: (name: string, options: { PATH: string; cwd: string }) => string | null } }).Bun;
   return runtime?.which(executable, { PATH: env["PATH"] ?? "", cwd }) ?? undefined;
 }
@@ -159,8 +159,7 @@ const closed = (child: ChildProcess): Effect.Effect<number | null, Error> => Eff
  * the end of what it prints and passing all of it to `onOutput` as it comes.
  * A run past `timeoutMs`, when there is one, or one `signal` stops, ends
  * with every process it started, and reports only after they have stopped.
- * Tesota starts and stops every process it runs for a verifier and for the
- * agent's shell here. The run is an Effect: the process is a resource whose
+ * Tesota starts and stops every process it runs for a verifier here. The run is an Effect: the process is a resource whose
  * release stops its tree whatever ended the run, so a stop and the time limit
  * are interruptions, not flags to check.
  */

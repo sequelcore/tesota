@@ -6,21 +6,19 @@ import tlaTs from "tla-ts/package.json" with { type: "json" };
 import { inBinary } from "./binary.js";
 import { StringDecoder } from "node:string_decoder";
 import { type Evidence, contentHash } from "./evidence.js";
-import { git } from "./git.js";
+import { git, pathBlobs } from "./git.js";
 import { configOf, inProject, modelOwnFiles } from "./model-files.js";
 import { stateVariables } from "./model-state.js";
 import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "./operations.js";
 import { runProcess } from "./process.js";
-import { counterexampleSteps } from "./receipt.js";
-import { pathBlobs } from "./request-fingerprint.js";
-import { type Environment, runShell } from "./test-rung.js";
+import { runShell } from "./test-rung.js";
 import { projectFiles } from "./verification/lemmascript-verifier.js";
 import type { ProofOutcome } from "./verification/proof-outcome-rule.js";
 import { type FaultVerdict, type ModelRun, type Staleness, faultVerdict, modelOutcome, reportedTlcRun, staleness, tlcRun,
   writtenWithCode } from "./verification/model-rule.js";
 
 /** The word that makes a TLA+ or Quint file a model the gate checks, on the first line of its header. */
-export const MODEL_MARKER = "tesota-model";
+const MODEL_MARKER = "tesota-model";
 
 /** TLC's time limit per run, the proof timeout; a deadlocking fault gets one more run within the same limits. */
 const timeoutMs = 5 * 60_000;
@@ -28,27 +26,27 @@ const timeoutMs = 5 * 60_000;
 const maxHeap = "-Xmx2g";
 
 /** The TLC implementation Tesota checks TLA+ models with, as the receipt names it. */
-export const tlaChecker: string = `tla-ts ${tlaTs.version}`;
+const tlaChecker: string = `tla-ts ${tlaTs.version}`;
 
 /**
  * tla-ts's TLC-compatible command, run as its own process so a timeout or a
  * stop ends it: from a checkout, its script on the runtime running Tesota; in
  * a binary, which embeds tla-ts, the binary's own `__tla-ts` command.
  */
-export function tlaTsCommand(): { executable: string; args: readonly string[] } {
+function tlaTsCommand(): { executable: string; args: readonly string[] } {
   if (inBinary) return { executable: process.execPath, args: ["__tla-ts"] };
   const require = createRequire(import.meta.url);
   return { executable: process.execPath, args: [join(dirname(require.resolve("tla-ts/package.json")), "dist", "cli.js")] };
 }
 
 /** A file a model covers, relative to the project root, and the functions in it the model describes. */
-export interface ModelCover {
+interface ModelCover {
   readonly path: string;
   readonly names: readonly string[];
 }
 
 /** A planted fault: a variant of the model that must break one of its invariants, and what it plants in words. */
-export interface ModelFault {
+interface ModelFault {
   readonly path: string;
   readonly description: string;
 }
@@ -114,7 +112,7 @@ export function modelHeader(source: string): ModelHeader | undefined {
  * path that leaves the project, which is neither read nor run, and a fault
  * that is the model itself; each, in words.
  */
-export function headerProblems(path: string, header: ModelHeader, source: string, language: ModelLanguage): string[] {
+function headerProblems(path: string, header: ModelHeader, source: string, language: ModelLanguage): string[] {
   const itself = new Set([path, configOf(path)]);
   const outside = [...header.covers, ...header.faults].map((entry) => entry.path).filter((file) => !inProject(file));
   return [
@@ -131,7 +129,7 @@ export function headerProblems(path: string, header: ModelHeader, source: string
   ];
 }
 
-export type ModelLanguage = "tla" | "quint";
+type ModelLanguage = "tla" | "quint";
 
 function language(path: string): ModelLanguage {
   return path.endsWith(".qnt") ? "quint" : "tla";
@@ -142,7 +140,7 @@ async function readIfPresent(path: string): Promise<string | undefined> {
 }
 
 /** The models of the project at `root`: its `.tla` and `.qnt` files with a header (`modelHeader`), relative to it, in name order. */
-export async function findModels(root: string): Promise<string[]> {
+async function findModels(root: string): Promise<string[]> {
   const candidates = [...projectFiles(root)].filter((path) => path.endsWith(".tla") || path.endsWith(".qnt"));
   const models: string[] = [];
   for (const path of candidates.sort()) {
@@ -164,8 +162,8 @@ function modelRunResult(run: ModelRun): OperationResult {
   return run === "violated" || run === "deadlocked" || run === "assumption_failed" || run === "malformed" ? "failed" : run;
 }
 
-/** A model of the project, its header, whether the request changed it or what it covers, and the hash of what its check reads. */
-export interface ModelPlan {
+/** A model of the project, its header, whether the change touched it or what it covers, and the hash of what its check reads. */
+interface ModelPlan {
   readonly path: string;
   readonly header: ModelHeader;
   readonly touched: boolean;
@@ -173,7 +171,7 @@ export interface ModelPlan {
 }
 
 /**
- * The models of the project at `root` as the request (`changed`) leaves
+ * The models of the project at `root` as the change (`changed`) leaves
  * them (`ModelPlan`), and the TLA+ or Quint files it changed that no header
  * declares: each `.qnt`, and each `.tla` with a configuration beside it,
  * that is neither a model nor one's fault, so the gate can ask for a header.
@@ -199,7 +197,7 @@ export async function plannedModels(root: string, changed: readonly string[]): P
 }
 
 /** One step of a counterexample: the action the model took, and the variables it changed, all of them for the first. */
-export interface CounterexampleStep {
+interface CounterexampleStep {
   readonly action: string;
   readonly changes: readonly string[];
 }
@@ -342,7 +340,7 @@ function check(root: string, model: string, file: string, invariants: readonly s
 }
 
 /** A planted fault's check: how it ended, what that shows, and what the checker printed. */
-export interface FaultCheck extends ModelFault {
+interface FaultCheck extends ModelFault {
   /** The second run after a deadlock-only result, with deadlock checking disabled. */
   readonly deadlockRetry?: ModelRun;
   readonly verdict: FaultVerdict;
@@ -370,16 +368,16 @@ export type ModelLink = "no_replay" | "linked" | "replay_failed";
 
 /**
  * A model's check, as the receipt keeps it: what the model declares, its
- * evidence, with the outcome the gate judges (`modelOutcome`), how TLC
+ * evidence, with the outcome its verdict reads (`modelOutcome`), how TLC
  * ended, each planted fault, the counterexample when it broke, whether its
  * covered code may have moved on since it was confirmed and which files did,
- * whether the request wrote it with the code, and whether a replay links it.
+ * whether the change wrote it with the code, and whether a replay links it.
  */
 export interface ModelCheck {
   readonly path: string;
   readonly language: ModelLanguage;
   readonly header: ModelHeader;
-  /** What the header misses (`headerProblems`); the model goes back until none. */
+  /** What the header misses (`headerProblems`); the model fails until none. */
   readonly problems: readonly string[];
   readonly evidence: Evidence;
   readonly run: ModelRun;
@@ -395,7 +393,7 @@ export interface ModelCheck {
 }
 
 /** What a model's receipt says it does not establish; Quint's route runs TLC with its deadlock check off, TLA+'s does not. */
-export function modelLimits(language: ModelLanguage): string {
+function modelLimits(language: ModelLanguage): string {
   return "Checks the model, not the code: it holds for what the model treats as atomic and leaves in, and only for " +
     "the invariants it names. Unless a trace replay passes, nothing links the model to the code." +
     (language === "quint" ? " Quint runs TLC with deadlock checking off, so a state with no next step passes unreported." : "");
@@ -428,7 +426,7 @@ export async function modelContent(root: string, path: string, header: ModelHead
 }
 
 /**
- * Check the model at `path` of the project at `root`, which the request
+ * Check the model at `path` of the project at `root`, which the change
  * changed together with `changed`: TLC on the model and, once it passes, on
  * each planted fault, each run within the proof timeout;
  * then the replay its header names, if any. A header that misses a part
@@ -436,7 +434,7 @@ export async function modelContent(root: string, path: string, header: ModelHead
  * faults and its covered files as they were before the check.
  */
 export async function checkModel(root: string, path: string, changed: readonly string[], signal: AbortSignal,
-  ops: OperationSink = noOperations, env?: Environment): Promise<ModelCheck> {
+  ops: OperationSink = noOperations): Promise<ModelCheck> {
   const started = Date.now();
   const source = await readIfPresent(join(root, path)) ?? "";
   const header = modelHeader(source) ?? { covers: [], invariants: [], atomic: [], omits: [], faults: [] };
@@ -446,7 +444,7 @@ export async function checkModel(root: string, path: string, changed: readonly s
   const own = modelOwnFiles(path, header);
   const withCode = writtenWithCode(own.some((file) => changed.includes(file)), covered.some((file) => changed.includes(file)));
   const facts = { path, language: language(path), header, stale: since ?? [], writtenWithCode: withCode };
-  // Judged once the check ends: a model written with its code that passed is measured against the code as the request leaves it.
+  // Judged once the check ends: a model written with its code that passed is measured against the code as the change leaves it.
   const stalenessOf = (outcome: ProofOutcome): Staleness =>
     staleness(withCode, outcome, since !== undefined, covered.map((file) => since?.includes(file) ?? true));
   const claimOf = (quintVersion?: string): string => `${modelChecker(language(path), quintVersion)} checks that ${header.invariants.join(", ") || "the model's invariants"} hold in every reachable state of ${path}` +
@@ -461,12 +459,12 @@ export async function checkModel(root: string, path: string, changed: readonly s
     return { ...facts, staleness: stalenessOf(failed.outcome), problems, evidence: failed, run: main.run, states: 0, faults: [], link: "no_replay" };
   }
   // Each run is announced before the first starts, so a stop leaves the later ones as not started; the faults and the replay follow the main run.
-  const mainSpec: OperationSpec = { method: "model_main", unit: "", target: checkTarget(path, path) };
+  const mainSpec: OperationSpec = { method: "model_main", target: checkTarget(path, path) };
   const mainId = ops.plan(mainSpec);
-  const faultSpecs = header.faults.map((fault): OperationSpec => ({ method: "model_fault", unit: "", target: checkTarget(path, fault.path), parent: mainId }));
+  const faultSpecs = header.faults.map((fault): OperationSpec => ({ method: "model_fault", target: checkTarget(path, fault.path), parent: mainId }));
   const faultIds = faultSpecs.map((spec) => ops.plan(spec));
   const replaySpec: OperationSpec | undefined = header.replay === undefined ? undefined
-    : { method: "model_replay", unit: "", target: header.replay, parent: mainId };
+    : { method: "model_replay", target: header.replay, parent: mainId };
   const replayId = replaySpec === undefined ? undefined : ops.plan(replaySpec);
   const main = await ops.run(mainSpec, () => check(root, path, path, header.invariants, signal), ({ run }) => modelRunResult(run), mainId);
   const faults: FaultCheck[] = [];
@@ -479,14 +477,7 @@ export async function checkModel(root: string, path: string, changed: readonly s
   const counterexample = ["violated", "deadlocked", "assumption_failed"].includes(main.run) ? tlcCounterexample(main.trace) : undefined;
   const result = evidence(main, faults);
   const link: ModelLink = header.replay === undefined || result.outcome !== "passed" ? "no_replay"
-    : (await ops.run(replaySpec ?? mainSpec, () => runShell(header.replay ?? "", root, signal, timeoutMs, env), ({ outcome }) => outcome, replayId))
+    : (await ops.run(replaySpec ?? mainSpec, () => runShell(header.replay ?? "", root, signal, timeoutMs), ({ outcome }) => outcome, replayId))
       .outcome === "passed" ? "linked" : "replay_failed";
   return { ...facts, staleness: stalenessOf(result.outcome), problems, evidence: result, run: main.run, states: distinctStates(main.output), faults, ...counterexample === undefined ? {} : { counterexample }, link };
-}
-
-/** What a model's failure must change before it goes back again: its counterexample, its faults' verdicts, or what TLC printed. */
-export function modelFailure(check: ModelCheck): string {
-  if (check.counterexample !== undefined) return `${check.counterexample.violation}\n${counterexampleSteps(check.counterexample).join("\n")}`;
-  if (check.run === "passed") return check.faults.map(({ path, verdict }) => `${path}: ${verdict}`).join("\n") || "no planted fault";
-  return `${check.run}\n${check.problems.length > 0 ? check.problems.join("\n") : check.evidence.output}`;
 }

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { subjectOf } from "../src/pull-request-receipt.js";
 import { receiptDecisions, receiptFindings, receiptStanding, renderReceipt } from "../src/receipt.js";
-import { gateVerdict } from "../src/verification/gate-rule.js";
+import { commandVerdict, gateVerdict } from "../src/verification/gate-rule.js";
 import { commit, contract, counterModel, expectStaleReceipt, facts, head, modelCalls, project, repository, scripted, scriptedModels, settle, state,
   useSettleHarness, write } from "./settle-harness.js";
 
@@ -21,7 +21,7 @@ it("does not retain proof coverage or contract findings when a command changes t
   });
   write(root, { "src/rule.ts": contract.replace("return 0", "return 2") });
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.proofs).toMatchObject([{ path: "src/rule.ts", verdict: "operator", evidence: { outcome: "not_started" } }]);
+  expect(receipt.codeEvidence.proofs).toMatchObject([{ path: "src/rule.ts", verdict: "not_run", evidence: { outcome: "not_started" } }]);
   expect(receipt.specificationEvidence.contracts).toEqual([]);
   expect(receipt.codeEvidence.unverified).toContain("src/rule.ts");
   expect(receipt.codeEvidence.uncovered).toEqual([]);
@@ -39,17 +39,24 @@ it("records the proof files its own proving wrote, so a commit holding them expo
   expect(receipt.changed === "unreadable" ? "unreadable" : receipt.changed.map(({ path }) => path))
     .toEqual(["src/rule.dfy", "src/rule.dfy.gen", "src/rule.ts"]);
   commit(root, "checked change with its proof");
-  expect(await subjectOf(root, receipt, "operator")).toMatchObject({ stale: [], changedAfter: [] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: [], changedAfter: [] });
   write(root, { "src/rule.dfy": "// edited after the run\n" });
   commit(root, "later edit");
-  expect(await subjectOf(root, receipt, "operator")).toMatchObject({ stale: ["src/rule.ts"], changedAfter: ["src/rule.dfy"] });
+  expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: ["src/rule.ts"], changedAfter: ["src/rule.dfy"] });
 });
 
-it("records a failed or vacuous proof as failing and one that could not run as the operator's to resolve", () => {
-  expect(gateVerdict("passed", "", [])).toBe("proved");
-  expect(gateVerdict("failed", "x", [])).toBe("send_back");
-  expect(gateVerdict("vacuous", "x", [])).toBe("send_back");
-  for (const outcome of ["not_started", "timed_out", "cancelled"] as const) expect(gateVerdict(outcome, "x", [])).toBe("operator");
+it("records a failed or vacuous proof as failing and one that could not run as not run", () => {
+  expect(gateVerdict("passed")).toBe("passed");
+  expect(gateVerdict("failed")).toBe("failed");
+  expect(gateVerdict("vacuous")).toBe("failed");
+  for (const outcome of ["not_started", "timed_out", "cancelled"] as const) expect(gateVerdict(outcome)).toBe("not_run");
+});
+
+it("records a command's failure the base already had as preexisting, and judges any other as a proof is", () => {
+  expect(commandVerdict("failed", true)).toBe("preexisting");
+  expect(commandVerdict("failed", false)).toBe("failed");
+  expect(commandVerdict("timed_out", true)).toBe("not_run");
+  expect(commandVerdict("passed", true)).toBe("passed");
 });
 
 it("records a contract that fails its proof, and fails the receipt", async () => {
@@ -57,7 +64,7 @@ it("records a contract that fails its proof, and fails the receipt", async () =>
   scripted.set("src/rule.ts", { outcome: "failed", output: "a postcondition could not be proved" });
   write(root, { "src/rule.ts": contract.replace("return 0", "return -1") });
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.proofs).toMatchObject([{ path: "src/rule.ts", verdict: "send_back", evidence: { outcome: "failed" } }]);
+  expect(receipt.codeEvidence.proofs).toMatchObject([{ path: "src/rule.ts", verdict: "failed", evidence: { outcome: "failed" } }]);
   expect(receiptStanding(receipt)).toBe("failed");
 });
 
@@ -70,7 +77,7 @@ it("lists the changed lines of a proved file that no contract covers, and not th
   expect(receipt.codeEvidence.uncovered).toEqual([{ path: "src/rule.ts", lines: [[4, 6]] }]);
 });
 
-it("measures the strength of the contracts the change made once they prove, and compares none with a request", async () => {
+it("measures the strength of the contracts the change made once they prove, ", async () => {
   const root = repository({ "src/rule.ts": contract,
     "src/other.ts": "//@ ensures \\result >= 0\nexport function g(): number {\n  return 1;\n}\n" });
   writeFileSync(join(root, "src", "rule.ts"), "//@ ensures \\result >= 0\n//@ ensures \\result <= 1\n" +
@@ -79,8 +86,7 @@ it("measures the strength of the contracts the change made once they prove, and 
   const receipt = await settle(root);
   expect(facts(receipt)).toContain("  contract      f in src/rule.ts: all 1 decided changes to its code fail the proof");
   expect(renderReceipt(receipt)).not.toContain("g in src/other.ts");
-  expect(receipt.requestReview.contractComparison).toMatchObject({ status: "disabled", reason: "tesota verify calls no model",
-    contracts: [{ name: "f", path: "src/rule.ts" }] });
+  expect(receipt.specificationEvidence.contracts).toMatchObject([{ name: "f", path: "src/rule.ts" }]);
 });
 
 it("proves a contract file whose .dfy alone changed", async () => {
@@ -158,7 +164,7 @@ it("leaves a model's own files out of missing-proof limits (#758)", async () => 
     "models/Counter.cfg": "SPECIFICATION Spec\nCONSTANT N = 1\n",
     "models/Fault.cfg": "SPECIFICATION Spec\nCONSTANT N = 2\n" });
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.models?.map(({ path, verdict }) => [path, verdict])).toEqual([["models/Counter.tla", "proved"]]);
+  expect(receipt.codeEvidence.models?.map(({ path, verdict }) => [path, verdict])).toEqual([["models/Counter.tla", "passed"]]);
   expect(receipt.codeEvidence.unverified).toEqual(["src/counter.ts"]);
   expect(receiptFindings(receipt).filter(({ standing, check }) => standing === "gap" && check === "coverage").map(({ subject }) => subject))
     .toEqual(["src/counter.ts"]);
@@ -189,7 +195,7 @@ it("model-checks a model when the change touches the code it covers, and leaves 
   expect(modelCalls.size).toBe(0);
   writeFileSync(join(root, "src", "counter.ts"), "export const n = 1;\n");
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.models?.map(({ path, verdict, evidence }) => [path, verdict, evidence.verifier])).toEqual([["models/Counter.tla", "proved", "tlc"]]);
+  expect(receipt.codeEvidence.models?.map(({ path, verdict, evidence }) => [path, verdict, evidence.verifier])).toEqual([["models/Counter.tla", "passed", "tlc"]]);
   expect(receiptFindings(receipt).filter(({ check }) => check === "model").map(({ standing, label }) => [standing, label]))
     .toEqual([["holds", "Model-checked"], ["gap", "Model possibly stale"]]);
   expect(facts(receipt)).toContain("  model-checked models/Counter.tla: Safe holds in all 9 reachable states; caught 1 of 1 planted fault; " +
@@ -203,7 +209,7 @@ it("records a model whose planted fault passes as failing", async () => {
     faults: [{ path: "models/Fault.cfg", description: "lock removed", verdict: "passes", output: "", durationMs: 1 }] }));
   writeFileSync(join(root, "src", "counter.ts"), "export const n = 1;\n");
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.models?.map(({ path, verdict }) => [path, verdict])).toEqual([["models/Counter.tla", "send_back"]]);
+  expect(receipt.codeEvidence.models?.map(({ path, verdict }) => [path, verdict])).toEqual([["models/Counter.tla", "failed"]]);
   expect(modelCalls.get("models/Counter.tla")).toBe(1);
   expect(receiptStanding(receipt)).toBe("failed");
 });
@@ -213,7 +219,7 @@ it("never fails a receipt when TLC cannot check a model, and says why", async ()
   scriptedModels.set("models/Counter.tla", () => ({ outcome: "not_started", run: "not_started", faults: [] }));
   writeFileSync(join(root, "src", "counter.ts"), "export const n = 1;\n");
   const receipt = await settle(root);
-  expect(receipt.codeEvidence.models?.[0]?.verdict).toBe("operator");
+  expect(receipt.codeEvidence.models?.[0]?.verdict).toBe("not_run");
   expect(receiptFindings(receipt).find(({ check }) => check === "model")).toMatchObject({ standing: "gap", label: "Model not checked" });
   expect(receiptDecisions(receipt)).toBe(0);
 });

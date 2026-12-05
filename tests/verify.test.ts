@@ -34,16 +34,15 @@ it("verifies a committed change against its base, crediting the test that exerci
   const { root, base } = bunProject();
   write(root, addition("a + b"));
   commit(root, "the change");
-  const { code, out, error } = await verify(root, "--base", base, "--json", "--owner", "operator");
+  const { code, out, error } = await verify(root, "--base", base, "--json", "--owner", "octocat");
   expect(error).toBe("");
   expect(code).toBe(0);
   const statement = JSON.parse(out) as { subject: { digest: { gitCommit: string } }[]; predicate: { result: string; traceId?: string;
-    custom: { receipt: { attribution?: string; startState?: unknown; codeEvidence: { exercises: { path: string; sources?: string[] }[] } } } } };
+    custom: { receipt: { version: number; codeEvidence: { exercises: { path: string; sources?: string[] }[] } } } } };
   expect(statement.subject[0]?.digest.gitCommit).toBe(head(root));
   expect(statement.predicate.result).toBe("COMPLETED");
   expect(statement.predicate.traceId).toBeUndefined();
-  expect(statement.predicate.custom.receipt.attribution).toBe("diff");
-  expect(statement.predicate.custom.receipt.startState).toBeUndefined();
+  expect(statement.predicate.custom.receipt.version).toBe(4);
   expect(statement.predicate.custom.receipt.codeEvidence.exercises.map(({ path, sources }) => [path, sources])).toEqual([["math.test.ts", ["math.ts"]]]);
 }, 60_000);
 
@@ -51,21 +50,19 @@ it("fails when a test fails, and writes the receipt as Markdown without --json",
   const { root, base } = bunProject();
   write(root, addition("a * b"));
   commit(root, "the change");
-  const { code, out } = await verify(root, "--base", base, "--owner", "operator");
+  const { code, out } = await verify(root, "--base", base, "--owner", "octocat");
   expect(code).toBe(1);
   expect(out).toContain("## Tesota receipt");
   expect(out).not.toContain("session `");
-  // No agent ran and no one asked: the receipt says neither.
   expect(out).not.toContain("generation");
-  expect(out).toContain("No request messages recorded.");
 }, 60_000);
 
 it("verifies uncommitted changes in the checkout as it stands", async () => {
   const { root } = bunProject();
   write(root, addition("a + b"));
-  expect((await verify(root, "--base", "HEAD", "--json", "--owner", "operator")).code).toBe(0);
+  expect((await verify(root, "--base", "HEAD", "--json", "--owner", "octocat")).code).toBe(0);
   write(root, addition("a * b"));
-  expect((await verify(root, "--base", "HEAD", "--json", "--owner", "operator")).code).toBe(1);
+  expect((await verify(root, "--base", "HEAD", "--json", "--owner", "octocat")).code).toBe(1);
 }, 60_000);
 
 it("runs declared checks as committed at the base, and not when the change edits them", async () => {
@@ -75,19 +72,19 @@ it("runs declared checks as committed at the base, and not when the change edits
   const base = head(root);
   write(root, { "src/price.mjs": "export const total = (n) => n * n;\n", "test/double.test.mjs": priceTest(2, 4, "doubles") });
   commit(root, "the change");
-  const kept = await verify(root, "--base", base, "--owner", "operator");
+  const kept = await verify(root, "--base", base, "--owner", "octocat");
   expect(kept.out).toContain("passed        node --test");
 
   write(root, { ".tesota/checks.json": JSON.stringify({ checks: [{ command: "node -e 0", folder: "" }] }) });
   commit(root, "weaken the checks");
-  const edited = await verify(root, "--base", base, "--owner", "operator");
+  const edited = await verify(root, "--base", base, "--owner", "octocat");
   expect(edited.code).toBe(3);
   expect(edited.out).not.toMatch(/^ {2}passed +node/mu);
   expect(edited.out).toContain(".tesota/checks.json differs from the base");
   expect(edited.out).toContain("changes the command or selection of check script .tesota/checks.json");
 
   // With --json, stdout holds a Statement or nothing; a receipt that neither completed nor failed goes to stderr.
-  const json = await verify(root, "--base", base, "--json", "--owner", "operator");
+  const json = await verify(root, "--base", base, "--json", "--owner", "octocat");
   expect([json.code, json.out]).toEqual([3, ""]);
   expect(json.error).toContain("no Statement");
   expect(json.error).toContain("## Tesota receipt");
@@ -102,7 +99,7 @@ it("runs no discovered checks in place of a declaration the change deleted", asy
   git(root, "rm", "-q", ".tesota/checks.json");
   write(root, { "src/price.mjs": "export const total = (n) => n + 1;\n" });
   commit(root, "drop the declared checks");
-  const deleted = await verify(root, "--base", base, "--owner", "operator");
+  const deleted = await verify(root, "--base", base, "--owner", "octocat");
   expect(deleted.code).toBe(3);
   expect(deleted.out).not.toMatch(/^ {2}passed +/mu);
   expect(deleted.out).toContain(".tesota/checks.json differs from the base");
@@ -130,7 +127,7 @@ it("prints its help on stdout", async () => {
 
 it("cannot verify against a revision the repository lacks, and says how to get it", async () => {
   const root = testedProject();
-  const { code, out, error } = await verify(root, "--base", "no-such-rev", "--owner", "operator");
+  const { code, out, error } = await verify(root, "--base", "no-such-rev", "--owner", "octocat");
   expect([code, out]).toEqual([3, ""]);
   expect(error).toContain("git fetch");
 });
@@ -138,7 +135,7 @@ it("cannot verify against a revision the repository lacks, and says how to get i
 it("cannot verify when nothing differs from the base", async () => {
   const root = testedProject();
   git(root, "status");
-  const { code, out, error } = await verify(root, "--base", "HEAD", "--owner", "operator");
+  const { code, out, error } = await verify(root, "--base", "HEAD", "--owner", "octocat");
   expect([code, out]).toEqual([3, ""]);
   expect(error).toContain("Nothing differs from");
 });

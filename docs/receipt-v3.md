@@ -1,5 +1,7 @@
 # Receipt v3
 
+This page is historical: [receipt v4](receipt-v4.md) is the current format.
+
 The receipt `tesota verify` writes, and the predicate of the in-toto
 Statement `tesota verify --json` prints. Version 3 separates code checks, mechanical specification checks and
 model opinions. None records human acceptance.

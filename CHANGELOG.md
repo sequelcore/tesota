@@ -25,7 +25,16 @@ from 0.1.0-alpha.10.
   and runs nothing in its place (#856, #860).
 - Receipts name the base commit and the change, and say that Tesota calls
   no model, instead of describing an agent's request and run (#861).
-- A receipt's `engine` names the release's version (#858).
+- The receipt is version 4, specified in `docs/receipt-v4.md`, and its
+  Statement `predicateType` names that page. `engine` is now `tesotaVersion`
+  and holds the release's version (#858). `checksAtStart` is
+  `selectedChecks` and records the checks verification selected. `base` is
+  always a commit, and a receipt that could not read what differs from it
+  states why in `reason`, which replaces `repository`. A check that fails,
+  could not run or fails as the base does reads `failed`, `not_run` or
+  `preexisting`, and a pass reads `passed`. The Statement carries no
+  `providers`. The Markdown receipt drops the request and attribution
+  wording. Nothing reads receipts of versions 2 and 3.
 - The documentation describes `tesota verify` (#859).
 
 ### Removed
@@ -35,6 +44,10 @@ from 0.1.0-alpha.10.
   `tesota receipt`, `tesota doctor` and the model graph viewer (#858).
 - Contract comparison and open cases, which needed a model; receipts
   record them as off (#857).
+- From the receipt: the request context and review, the model, opinions,
+  `inherited`, `unmeasured`, `startState`, `endState`, `attribution`,
+  `repository`, units for several folders and the fingerprint rule with its
+  proof. A gate verdict is no longer sent back or left to an operator.
 
 ### Fixed
 

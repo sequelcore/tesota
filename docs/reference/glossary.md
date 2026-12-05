@@ -23,8 +23,7 @@ a language model.
 | weakening flag | A diff-based warning that a change may reduce what proofs or tests establish |
 | code evidence | What checks establish about the changed code: proofs, project tests, exercise, design models, and the changed lines none covers. Never that every requirement was checked |
 | specification evidence | What mechanical checks establish about the checks themselves: contract strength, vacuous proofs and weakening flags. Never that the specification captures what was asked |
-| request review | The receipt's place for a model's opinion of the change; `tesota verify` calls no model, so it records the review as off |
 | contract strength | Whether the generated mutations of a function break its contract's proof, apart from those proved equivalent. Never that the contract is complete |
 
 See [How verification works](../concepts/verification.md) for the process
-and [Receipt v3](../receipt-v3.md) for stored field names and types.
+and [Receipt v4](../receipt-v4.md) for stored field names and types.

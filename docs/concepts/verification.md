@@ -64,7 +64,7 @@ you, not a failure.
 
 A check that couldn't run, ran past its limit, checked nothing or is stale
 is a gap, never a failure. Coverage means a path proved, or was tested and
-exercised. [Receipt v3](../receipt-v3.md#presentation-and-standing) specifies the exact
+exercised. [Receipt v4](../receipt-v4.md#standing) specifies the exact
 interpretation, and [Proved rules](../reference/proved-rules.md) lists the
 decisions Tesota proves about itself.
 

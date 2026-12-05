@@ -2,14 +2,13 @@ import type { ModelRun } from "./model-rule.js";
 import type { ProofOutcome } from "./proof-outcome-rule.js";
 
 /**
- * What one finding of a receipt asks of the operator: a decision before
- * accepting the change (`decide`), such as a proof or command that still
- * fails, a weak contract, a change that may weaken the evidence or a test
- * that passes without the change; a gap to know about (`gap`), such as lines
- * no proof covers; evidence that holds (`holds`); or a model's opinion
- * (`opinion`), which is a candidate and never evidence.
+ * What one finding of a receipt asks of the reviewer: a decision before
+ * accepting the change (`decide`), such as a proof or command that fails, a
+ * weak contract, a change that may weaken the evidence or a test that passes
+ * without the change; a gap to know about (`gap`), such as lines no proof
+ * covers; or evidence that holds (`holds`).
  */
-export type Standing = "decide" | "gap" | "holds" | "opinion";
+export type Standing = "decide" | "gap" | "holds";
 
 /** A path receives exercise credit only from its own observed assertion sensitivity on current passing evidence. */
 //@ ensures \result <==> (noticed && passed && current)
@@ -17,23 +16,9 @@ export function sourceCredit(noticed: boolean, passed: boolean, current: boolean
   return noticed && passed && current;
 }
 
-/** Review completeness describes model observations only; it never participates in mechanical standing. */
-//@ requires total >= 0 && completed >= 0 && partial >= 0 && disabled >= 0 && completed + partial + disabled <= total
-//@ ensures \result === "completed" <==> (total > 0 && completed === total)
-//@ ensures \result === "disabled" <==> (total > 0 && disabled === total)
-//@ ensures \result === "partial" <==> (partial > 0 || (completed > 0 && completed < total))
-//@ ensures \result === "not_run" <==> (completed === 0 && partial === 0 && (total === 0 || disabled < total))
-export function reviewStatus(total: number, completed: number, partial: number, disabled: number): "completed" | "partial" | "not_run" | "disabled" {
-  if (total > 0 && completed === total) return "completed";
-  if (total > 0 && disabled === total) return "disabled";
-  if (partial > 0 || completed > 0) return "partial";
-  return "not_run";
-}
-
 /**
- * How many findings need the operator: only those the checks established,
- * so a model's opinion never counts, however it reads. The receipt is clean
- * when none does.
+ * How many findings need the reviewer: those that decide. The receipt is
+ * clean when none does.
  */
 //@ ensures 0 <= \result && \result <= standings.length
 //@ ensures \result === 0 <==> !exists(k: nat, k < standings.length && standings[k] === "decide")
@@ -52,7 +37,7 @@ export function decisions(standings: readonly Standing[]): number {
 
 /**
  * The color of a receipt's verdict, in the conversation and in the footer
- * alike: red when a check failed among what needs the operator, amber when
+ * alike: red when a check failed among what needs the reviewer, amber when
  * something needs them or is a gap, green only when neither, so a receipt
  * with gaps never reads as wholly verified.
  */
@@ -122,9 +107,9 @@ export function checkEnd(kind: "proof" | "command" | "model", stale: boolean, ou
 /**
  * The process result an exported receipt states (`tesota verify --json`),
  * from the values the agentic process evidence proposal defines for
- * `predicate.result`: `CANCELLED` ("stopped before completion") when the
- * run stopped before Tesota verified it; otherwise `COMPLETED` ("finished
- * successfully") only when the run stands `verified` or `unchanged`;
+ * `predicate.result`: `CANCELLED` ("stopped before completion") when
+ * verification stopped before it finished; otherwise `COMPLETED` ("finished
+ * successfully") only when the receipt stands `verified` or `unchanged`;
  * `FAILED` ("ended unsuccessfully") when a check ran and showed the change
  * wrong; and `none` for `incomplete` and `unverified`, which no value states
  * truthfully and which the export refuses, so it never states a success it
@@ -154,8 +139,8 @@ export function pathCovered(proved: boolean, tested: boolean, exercised: boolean
 }
 
 /**
- * Where a run's verification stands, one meaning on every surface:
- * `failed` when it stopped or something needs the operator (`decisions`) and
+ * Where a receipt's verification stands, one meaning on every surface:
+ * `failed` when it stopped or something needs the reviewer (`decisions`) and
  * a check failed, `incomplete` when either holds without a failed check.
  * A check failed only when it ran and showed the change wrong: a failing
  * test, a proof that doesn't hold, a model that breaks a rule, alike for
@@ -170,7 +155,7 @@ export function pathCovered(proved: boolean, tested: boolean, exercised: boolean
  *
  * One entry per changed path: `proved[k]` when the receipt does not list it
  * as unproved (it proved, or is a test or comments-only file, which its
- * `unverified` leaves out); `tested[k]` when its unit ran at least one
+ * `unverified` leaves out); `tested[k]` when the change ran at least one
  * command and every one passed; `exercised[k]` from a path-specific source
  * measurement: a reported assertion noticed that path's reversion and the
  * final candidate control passed on content that remains current (`sourceCredit`).

@@ -9,7 +9,7 @@ export const declarationLimits: Readonly<{ bytes: number; checks: number; comman
   { bytes: 64 * 1024, checks: 32, commandBytes: 8 * 1024, seconds: 900 };
 
 /** A check declared by a project, before the command is placed in its folder. */
-export interface DeclaredCheck {
+interface DeclaredCheck {
   readonly command: string;
   readonly folder: string;
   readonly timeoutMs: number;
@@ -22,7 +22,7 @@ export interface CheckApproval {
   readonly hash: string;
 }
 
-export type CheckDeclaration = { readonly status: "absent" }
+type CheckDeclaration = { readonly status: "absent" }
   | { readonly status: "invalid"; readonly reason: string }
   | { readonly status: "read"; readonly hash: string; readonly checks: readonly DeclaredCheck[] };
 

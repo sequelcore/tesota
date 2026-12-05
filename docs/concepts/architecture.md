@@ -36,6 +36,6 @@ your permissions.
 ## Integration
 
 An agent or a CI job calls `tesota verify` and reads its exit code and
-receipt. The receipt's format is [Receipt v3](../receipt-v3.md); the files
+receipt. The receipt's format is [Receipt v4](../receipt-v4.md); the files
 Tesota reads are in [Configuration](../reference/configuration.md), and
 the source layout is in [Development](../development.md).

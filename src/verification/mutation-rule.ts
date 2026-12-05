@@ -7,7 +7,7 @@ import type { ProofOutcome } from "./proof-outcome-rule.js";
  * the contract too weak to trust. A proof that verified nothing, could not
  * run, ran past its limit or was stopped decides neither.
  */
-export type MutantFinding = "rejected" | "survived" | "inconclusive";
+type MutantFinding = "rejected" | "survived" | "inconclusive";
 
 //@ ensures \result === "rejected" <==> outcome === "failed"
 //@ ensures \result === "survived" <==> outcome === "passed"

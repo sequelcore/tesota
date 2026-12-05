@@ -79,7 +79,7 @@ it("runs a package without a lockfile or packageManager field with a runner on t
   expect(packageTest(root, "")).toEqual({ script: "bun test", command: "bun run test" });
   await onPath("yarn", "pnpm");
   expect(commands(root)).toEqual(["pnpm run test"]);
-  // With no runner found, the command names npm, and fails as the operator's own would.
+  // With no runner found, the command names npm, and fails as the user's own would.
   await onPath();
   expect(commands(root)).toEqual(["npm run test"]);
 });

@@ -122,16 +122,6 @@ lemma faultVerdict_ensures(run: ModelRun, retried: bool)
 {
 }
 
-function checksModel(touched: bool, checkedAsIs: bool): bool
-{
-  (touched && !(checkedAsIs))
-}
-
-lemma checksModel_ensures(touched: bool, checkedAsIs: bool)
-  ensures (checksModel(touched, checkedAsIs) <==> (touched && !(checkedAsIs)))
-{
-}
-
 function writtenWithCode(modelChanged: bool, coveredChanged: bool): bool
 {
   (modelChanged && coveredChanged)

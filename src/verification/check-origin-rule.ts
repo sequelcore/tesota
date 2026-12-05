@@ -79,8 +79,7 @@ export function testOrigin(candidate: TestStatus, base: TestStatus): CheckOrigin
  * the changes add to, such as a fourth lint error after three, so the cause
  * is unknown, never already there. Anything else, such as a base run that
  * could not start, was stopped or changed files, leaves the cause unknown.
- * Only a failure already there stays from the working agent. Two runs
- * compare only under the same conditions: when they differed in
+ * Two runs compare only under the same conditions: when they differed in
  * something a command can depend on, such as whether its folder is a Git
  * repository, the cause is unknown.
  */
