@@ -43,6 +43,10 @@ from 0.1.0-alpha.10.
 - A proof's evidence names the `.dfy` and `.dfy.gen` files verification
   wrote or rewrote (`regenerated`), and the receipt says to commit them.
   CI fails when a committed proof file is out of date (#838).
+- A Claude Code plugin keeps the agent from finishing a turn while
+  `tesota verify` finds a failing check, at most 3 times in a row, through
+  `tesota hook claude-code <session-start|stop>`. The rule is proved
+  (`stop-rule.ts`) and the loop is model-checked (`models/StopHook.tla`).
 - A GitHub Action, `action.yml`, verifies a pull request or merge queue
   entry and puts the receipt in the job summary. It fails the step when a
   check failed or nothing could be verified, and, with `strict`, when a

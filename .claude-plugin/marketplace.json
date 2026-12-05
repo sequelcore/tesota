@@ -1,0 +1,11 @@
+{
+  "name": "tesota",
+  "owner": { "name": "Sequel" },
+  "plugins": [
+    {
+      "name": "tesota",
+      "source": "./plugin",
+      "description": "Keeps Claude Code from finishing a turn while tesota verify finds a failing check."
+    }
+  ]
+}

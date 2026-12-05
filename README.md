@@ -45,6 +45,13 @@ irm https://raw.githubusercontent.com/sequelcore/tesota/main/install.ps1 | iex
 You need Git, and [Dafny 4](https://dafny.org) to prove contracts. Tesota
 is in alpha; [Install](docs/get-started/install.md) has the details.
 
+To keep Claude Code from finishing while a check fails, add the plugin
+([Agents](docs/guides/agents.md)):
+
+```text
+/plugin install tesota --marketplace sequelcore/tesota
+```
+
 ## What it checks
 
 - **Tests:** your project's own commands, on the change, and whether a new
