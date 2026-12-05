@@ -54,7 +54,7 @@ literal output values.
 | `predicate.processType` | Always `code-verification` |
 | `predicate.custom.baseCommit` | The receipt's `base` as a resource descriptor |
 | `predicate.custom.receipt` | The receipt, specified below |
-| `predicate.custom.stale` | Proof, model and command names, and `source exercise: <test file>`, whose evidence fails the checkout hash or Git cleanliness check |
+| `predicate.custom.stale` | Proof, model and command names, and `source exercise: <test file>`, whose checked files the checkout no longer holds as they ran |
 | `predicate.custom.changedAfter` | The files whose content in the commit differs from what the receipt records (see below), or `"unreadable"` when Git could not tell |
 | `predicate.custom.standing` | The receipt's [standing](#standing): `verified`, `incomplete`, `failed`, `unverified` or `unchanged` |
 | `predicate.result` | The process result, from the values the [agentic process evidence proposal](https://github.com/jfrog/agentic-process-evidence/blob/main/spec/agentic-process-evidence.md) defines: `CANCELLED` when verification stopped before it finished; `FAILED` when the receipt stands `failed`; otherwise `COMPLETED`. `COMPLETED` says verification finished, not that it verified the change: read `custom.standing` for that |
@@ -68,9 +68,10 @@ When the `origin` remote can be written as an HTTPS URL, it also has
 `"uri": "git+<url>@<id>"`, with the URL's `.git` removed; SSH and scp-style
 remotes are converted.
 
-Evidence is stale when export cannot confirm its checked content in the
-current checkout and commit: the SHA-256 of its `files` no longer matches its
-`contentHash`, or Git shows any of those files as changed or untracked.
+Evidence is stale when the SHA-256 of its `files` in the checkout no longer
+matches its `contentHash`: they changed after the check ran. Files the
+checkout holds as checked but the commit doesn't are not stale; the
+Markdown lists them as not committed yet, from `changedAfter`.
 
 **`changedAfter`** compares Git blob ids, so line-ending conversion changes
 nothing. It lists, sorted, every file the commit changed from the receipt's

@@ -17,8 +17,8 @@ reviewer's acceptance.
 
 It also checks the receipt against the commit `HEAD` names:
 
-- **Stale evidence:** a proof or a test run whose files the commit no
-  longer holds as they were checked.
+- **Stale evidence:** a proof or a test run whose files changed after it
+  ran, so its result describes the earlier content.
 - **Not committed yet:** files the checkout holds as Tesota verified them
   but the commit doesn't. The receipt covers them once the change is
   committed as it is.
