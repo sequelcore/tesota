@@ -5,7 +5,11 @@ import { afterEach, expect, it } from "vitest";
 import { launchCommand, runProcess } from "../src/process.js";
 
 const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+// Windows can release a stopped process's working folder a little after `taskkill` returns.
+// Bound cleanup retries; persistent failures still fail the suite.
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
+});
 
 /** A Node process that starts another, as `lsc` starts Dafny, which records its id and runs until stopped. */
 const parent = "require('child_process').spawn(process.execPath, ['-e', " +
