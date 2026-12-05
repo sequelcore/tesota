@@ -6,8 +6,9 @@ To prove one rule again from the repository root, run:
 lsc check --backend=dafny src/verification/gate-rule.ts
 ```
 
-These are the rule files selected by `formal:check` in
-[package.json](../../package.json). Each contains pure TypeScript decisions
+These are the rule files listed in
+[LemmaScript-files.txt](../../LemmaScript-files.txt), which `formal:check`
+proves, naming every rule that fails. Each contains pure TypeScript decisions
 with LemmaScript contracts checked by Dafny. These proofs use
 [LemmaScript's model of TypeScript](checks.md#proofs),
 whose numeric and other semantics can differ from JavaScript at runtime.
