@@ -3,5 +3,3 @@ dist/
 .bun-cache/
 .env
 .env.*
-live-runs/
-test-reports/
