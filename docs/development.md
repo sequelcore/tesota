@@ -98,15 +98,18 @@ versions are `0.1.0-alpha.<n>` prereleases. A fix that makes the receipt
 claim more than it observed, or crosses a security boundary, ships on its
 own.
 
-1. Set `<version>` in [package.json](../package.json), date its
-   section in [CHANGELOG.md](../CHANGELOG.md), and merge to `dev`.
-2. Tag that commit `v<version>` and push the tag.
-3. The workflow refuses a tag that doesn't match the version or reuses
+1. Set `<version>` in [package.json](../package.json) and
+   [plugin.json](../plugin/.claude-plugin/plugin.json), date its section in
+   [CHANGELOG.md](../CHANGELOG.md), and merge to `dev`.
+2. Open `release/main-<version>` from `dev`, merge `main` into it so its
+   tree is still `dev`'s, and merge it to `main` once CI passes.
+3. Tag that merge commit `v<version>` and push the tag.
+4. The workflow refuses a tag that doesn't match the version or reuses
    one. It builds and starts every target and runs `ci.yml` on the tag;
    only then does the publish job check the files against `SHA256SUMS`,
    attest each binary and publish them, as a prerelease when the version
    has a suffix.
-4. Check it: `gh attestation verify <binary> --repo sequelcore/tesota`, then
+5. Check it: `gh attestation verify <binary> --repo sequelcore/tesota`, then
    install with the script and run `tesota verify` through to a receipt.
 
 A published version is never reused.
