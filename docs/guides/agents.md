@@ -40,9 +40,7 @@ changed nothing since the last verification reuses its result.
 
 ## Requirements and limits
 
-- The plugin runs the `tesota` on the `PATH`. A Tesota older than the
-  plugin has no `hook` command and fails with a usage error, which Claude
-  Code reads as a block on the Stop hook: install the matching version.
+- The plugin runs the `tesota` on the `PATH`.
 - `tesota hook claude-code stop --cap <n>` sets the times back; edit the
   hook command to change it.
 - Codex and other agents have no hooks in Tesota yet.
