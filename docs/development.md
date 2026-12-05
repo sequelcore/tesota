@@ -21,16 +21,21 @@ bun install --frozen-lockfile --ignore-scripts
 | Command | |
 | --- | --- |
 | `bun run check` | Every check: types, tests and lint |
-| `bun run formal:check` | Prove every LemmaScript rule in `src/verification/`; needs Dafny |
+| `bun src/cli.ts verify --base <base>` | Verify your change as CI does, proving the rules it touches; needs Dafny |
 | `bun run typecheck` | Types of `src`, `tests` and `scripts` |
 | `bun run test` | The tests, with Vitest |
 | `bun run lint` | Oxlint, rejecting warnings, without fixes |
 | `bun run build` | Build every target's binary into `dist` |
 
-Before finishing a change, run `bun run check`, `bun run formal:check` when
-a proved rule changed, and `git diff --check`. CI runs the checks on
-Ubuntu, Windows and macOS, and the whole `formal:check` once on Ubuntu;
-`CI gate` passes only when all of them do. `bun run check` never calls a
+Before finishing a change, run `bun run check`, `bun src/cli.ts verify
+--base <base>` when a proved rule changed, and `git diff --check`. CI runs
+the checks on Ubuntu, Windows and macOS. On a pull request it also runs
+`tesota verify`, built from the base commit so a change can't approve
+itself. When the proof toolchain may have changed (`package.json`,
+`bun.lock`, `mise.toml`, the LemmaScript patch or `LemmaScript-files.txt`),
+and on every push and release, it proves every rule with
+`./node_modules/.bin/lsc check --backend=dafny`, which stops at the first
+rule that fails. `CI gate` passes only when all of them do. `bun run check` never calls a
 model. Report checks, live observations and human acceptance separately.
 
 ## Layout

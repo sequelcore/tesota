@@ -9,5 +9,5 @@
 ## Checks run
 
 - [ ] `bun run check`
-- [ ] `bun run formal:check` (a proved rule changed)
+- [ ] `bun src/cli.ts verify --base <base>` (a proved rule changed)
 - [ ] `git diff --check`

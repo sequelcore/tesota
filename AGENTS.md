@@ -19,8 +19,8 @@ worked on.
 
 - Follow [docs/development.md](docs/development.md) for checks, proved
   rules and where documentation goes.
-- Run `bun run check` for types, tests and lint; `bun run formal:check`
-  when a proved rule changed; and `git diff --check`.
+- Run `bun run check` for types, tests and lint; `bun src/cli.ts verify
+  --base <base>` when a proved rule changed; and `git diff --check`.
 - Give new or changed pure decision and calculation functions whose rule
   can be stated precisely, such as permission and budget checks,
   LemmaScript `//@` specifications taken from the requirement, and prove
