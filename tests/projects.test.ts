@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { below, builtIn, holds, owner, pinnedIn } from "../src/verification/project-rule.js";
+import { below, builtIn, checkScript, holds, owner, pinnedIn } from "../src/verification/project-rule.js";
 import { findProjects, inFolder, owningProjects, packageTest, suggestChecks } from "../src/projects.js";
 
 /**
@@ -49,7 +49,7 @@ it("does not silently substitute discovered checks for untrusted declarations (#
     ".tesota/checks.json": JSON.stringify({ checks: [{ command: "python -m unittest", folder: "" }] }) });
   const projects = suggestChecks(root);
   expect(projects).toHaveLength(1);
-  expect(projects[0]?.unavailable).toMatch(/trust/iu);
+  expect(projects[0]?.unavailable).toMatch(/differs from the base/u);
   expect(commands(root)).toEqual(["python -m unittest"]);
 });
 
@@ -79,7 +79,7 @@ it("runs a package without a lockfile or packageManager field with a runner on t
   expect(packageTest(root, "")).toEqual({ script: "bun test", command: "bun run test" });
   await onPath("yarn", "pnpm");
   expect(commands(root)).toEqual(["pnpm run test"]);
-  // With no runner found, the command names npm, and fails as the operator's own would.
+  // With no runner found, the command names npm, and fails as the user's own would.
   await onPath();
   expect(commands(root)).toEqual(["npm run test"]);
 });
@@ -136,18 +136,6 @@ it("keeps a root package's checks beside its subfolders', including workspace me
   expect(owningProjects(suggestChecks(workspaces), ["tools/a.test.ts"]).map(({ folder }) => folder)).toEqual([""]);
 });
 
-it("gives Tesota's engine tests to packages/core and root files to the root (#638, #674)", () => {
-  const root = process.cwd();
-  const projects = suggestChecks(root);
-  expect(findProjects(root).find(({ folder }) => folder === "packages/core")?.kinds).toContain("node");
-  expect(owningProjects(projects, ["packages/core/tests/extension.test.ts", "packages/core/tests/gate.test.ts"]))
-    .toMatchObject([{ folder: "packages/core", commands: [{ command: "npm run check", folder: "packages/core" }] }]);
-  expect(owningProjects(projects, ["tests/projects.test.ts"]).map(({ folder }) => folder)).toEqual([""]);
-  expect(packageTest(root, "packages/core")).toEqual({
-    command: "cd packages/core && npm run test --", script: "bun scripts/tests.ts",
-  });
-});
-
 it("keeps a version-only root when descendants also only state versions", async () => {
   const root = await repository({ ".java-version": "21\n", "tools/.java-version": "25\n" });
   expect(findProjects(root)[0]?.kinds).toEqual(["java"]);
@@ -171,9 +159,18 @@ it("recognizes build markers and version-only directories independently", () => 
   expect(builtIn(["*.csproj"], ["App.csproj"])).toBe(true);
   expect(builtIn(["*.csproj"], ["App.csproj.bak"])).toBe(false);
   expect(builtIn(["pom.xml"], ["my-pom.xml"])).toBe(false);
+  expect(builtIn(["*.csproj"], ["README.md", "App.csproj"])).toBe(true);
   expect(pinnedIn(["pom.xml"], [".java-version"], [".java-version"])).toBe(true);
   expect(pinnedIn(["pom.xml"], [".java-version"], ["pom.xml", ".java-version"])).toBe(false);
   expect(pinnedIn(["pom.xml"], [".java-version"], [])).toBe(false);
+});
+
+it("runs a package's check alone, and otherwise only its typecheck, lint and test", () => {
+  expect(checkScript("check", true)).toBe(true);
+  expect(checkScript("lint", true)).toBe(false);
+  for (const name of ["typecheck", "lint", "test"]) expect(checkScript(name, false)).toBe(true);
+  expect(checkScript("check", false)).toBe(false);
+  expect(checkScript("build", false)).toBe(false);
 });
 
 it("quotes a folder the shell would otherwise split", () => {
@@ -190,6 +187,7 @@ it("gives a changed file to the deepest project that holds it", async () => {
   expect(owner(["", "web", "web/app"], "web/app/a.ts")).toBe(2);
   expect(owner(["web/app", "", "web"], "web/b.ts")).toBe(2);
   expect(owner(["api", "web"], "docs/a.md")).toBe(-1);
+  expect(owner(["web/app", "web"], "web/app/a.ts")).toBe(0);
   const root = await repository({ "package.json": JSON.stringify({ scripts: { lint: "prettier" } }),
     "web/package.json": JSON.stringify({ scripts: { test: "vitest" } }), "api/go.mod": "module api\n" });
   const projects = suggestChecks(root);

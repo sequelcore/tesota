@@ -28,6 +28,8 @@ export interface Evidence {
   /** What LemmaScript actually selected and attached, tied to the same checked source hash. */
   readonly proofInfo?: ProofInfo;
   readonly unreadSpecifications?: readonly { readonly line: number; readonly text: string }[];
+  /** The proof files this run wrote or rewrote in the project (`lsc regen`), relative to its root; absent when it left them as they were. */
+  readonly regenerated?: readonly string[];
 }
 
 /** Why evidence invalidated at settlement cannot establish the current content. */
@@ -59,12 +61,6 @@ export function proofSummary(evidence: Evidence): { readonly words: string; read
   const error = /Error: ([^\r\n]+)/u.exec(evidence.output)?.[1]?.trim();
   const at = /Related location[^\r\n]*\r?\n[^\r\n]*\r?\n\s*\d+\s*\|\s*([^\r\n]+)/u.exec(evidence.output)?.[1]?.trim();
   return { words: error ?? "an obligation fails", ...at === undefined ? {} : { at }, ...counted };
-}
-
-/** What a verifier printed, without the lines that only report its own steps, such as where it wrote a file. */
-export function quietOutput(output: string): string[] {
-  return output.split(/\r?\n/u).map((line) => line.trimEnd()).filter((line) => !/^(?:Generated|Created): |^Running dafny verify/u.test(line))
-    .filter((line, k, all) => line !== "" || (k > 0 && all[k - 1] !== ""));
 }
 
 /** Whether the current files still hold the content a verifier checked, independent of Git's index or HEAD. */

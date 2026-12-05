@@ -1,12 +1,5 @@
 import { expect, it } from "vitest";
-import { checksModel, faultVerdict, modelOutcome, modelSelectionState, reportedTlcRun, runOutcome, staleness, tlcRun, writtenWithCode } from "../src/verification/model-rule.js";
-
-it("requires both the selected identity and a complete check to fulfill a selection (#791)", () => {
-  expect(modelSelectionState(false, true)).toBe("changed");
-  expect(modelSelectionState(false, false)).toBe("changed");
-  expect(modelSelectionState(true, false)).toBe("unchecked");
-  expect(modelSelectionState(true, true)).toBe("checked");
-});
+import { faultVerdict, modelOutcome, reportedTlcRun, runOutcome, staleness, tlcRun, writtenWithCode } from "../src/verification/model-rule.js";
 
 it("reads TLC's exit status: a pass needs a reachable state, a property violation needs 12 to 14, a parse error is the model's", () => {
   expect(tlcRun(false, false, true, 0, 9)).toBe("passed");
@@ -37,10 +30,7 @@ it("catches a planted fault only by a violation, and sends back a model whose fa
   expect(modelOutcome("not_started", [])).toBe("not_started");
 });
 
-it("checks a touched model unless the session passed the same content, and tells staleness and models written with their code", () => {
-  expect(checksModel(true, false)).toBe(true);
-  expect(checksModel(true, true)).toBe(false);
-  expect(checksModel(false, false)).toBe(false);
+it("tells staleness and models written with their code", () => {
   expect(staleness(false, "passed", true, [false, false])).toBe("current");
   expect(staleness(false, "passed", true, [false, true])).toBe("possibly_stale");
   expect(staleness(false, "passed", false, [false])).toBe("unknown");
@@ -74,4 +64,15 @@ it("judges each deadlock retry outcome without crediting an error or unfinished 
   expect(faultVerdict("timed_out", true)).toBe("unrun");
   expect(faultVerdict("cancelled", true)).toBe("unrun");
   expect(faultVerdict("not_started", true)).toBe("unrun");
+});
+
+it("names every run's outcome, and reads a run that never started or a configuration TLC cannot parse", () => {
+  expect(tlcRun(false, false, false, 0, 9)).toBe("not_started");
+  expect(tlcRun(false, false, true, 151, 0)).toBe("malformed");
+  expect(runOutcome("passed")).toBe("passed");
+  expect(runOutcome("vacuous")).toBe("vacuous");
+  expect(runOutcome("timed_out")).toBe("timed_out");
+  expect(runOutcome("cancelled")).toBe("cancelled");
+  expect(runOutcome("not_started")).toBe("not_started");
+  expect(faultVerdict("vacuous", false)).toBe("broken");
 });

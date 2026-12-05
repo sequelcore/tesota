@@ -76,7 +76,7 @@ function reportedFunctions(module: Record<string, unknown>): unknown[] {
 }
 
 /** Inspect the actual project file without writing any output beside it. */
-export async function fileInfo(root: string, path: string, signal: AbortSignal): Promise<ProofInfo> {
+async function fileInfo(root: string, path: string, signal: AbortSignal): Promise<ProofInfo> {
   try {
     const raw = await infoJson(root, path, false, signal);
     if (!object(raw) || !Array.isArray(raw["functions"]) || !Array.isArray(raw["externs"])) throw new Error("Invalid LemmaScript extraction metadata");
@@ -192,7 +192,7 @@ function run(executable: string, args: readonly string[], cwd: string, signal: A
  * extension loads, so Tesota opens even where LemmaScript is missing; in a
  * binary, which embeds LemmaScript, the binary's own `__lsc` command.
  */
-export function lscCommand(): { executable: string; args: readonly string[] } {
+function lscCommand(): { executable: string; args: readonly string[] } {
   if (inBinary) return { executable: process.execPath, args: ["__lsc"] };
   const require = createRequire(import.meta.url);
   return { executable: process.execPath, args: [join(dirname(require.resolve("lemmascript/package.json")), "tools", "dist", "lsc.js")] };
@@ -204,7 +204,7 @@ function lsc(args: readonly string[], cwd: string, signal: AbortSignal): Promise
 }
 
 /** Whether Dafny answers on this computer, which every LemmaScript proof needs. */
-export async function dafnyInstalled(signal: AbortSignal): Promise<boolean> {
+async function dafnyInstalled(signal: AbortSignal): Promise<boolean> {
   return (await run("dafny", ["--version"], tmpdir(), signal)).exitCode === 0;
 }
 
@@ -224,6 +224,24 @@ function outcomeOf(regen: ProcessRun, check: ProcessRun | undefined, signal: Abo
   const verified = Number([...(check?.output ?? "").matchAll(/finished with (\d+) verified/gu)].at(-1)?.[1] ?? 0);
   return proofOutcome(signal.aborted, regen.ended === "timed_out" || check?.ended === "timed_out",
     regen.ended !== "not_started" && check?.ended !== "not_started", regen.exitCode === 0, check?.exitCode ?? -1, verified);
+}
+
+/**
+ * The `.dfy` and `.dfy.gen` LemmaScript keeps `source`'s proof in, relative
+ * to `root`, with their content now: in the folder `lsc config` names, or
+ * beside the source when it can't say.
+ */
+async function proofFiles(root: string, source: string, signal: AbortSignal): Promise<ReadonlyMap<string, string | undefined>> {
+  const folder = await proofFolder(root, source, signal);
+  const name = basename(source).replace(/\.ts$/u, ".dfy");
+  const dfy = folder === undefined ? source.replace(/\.ts$/u, ".dfy") : folder === "" ? name : `${folder}/${name}`;
+  return new Map(await Promise.all([dfy, `${dfy}.gen`].map(async (file) => [file, await readIfPresent(join(root, file))] as const)));
+}
+
+/** Which of the files `before` holds now differ from the content it recorded, written or rewritten since. */
+async function rewritten(root: string, before: ReadonlyMap<string, string | undefined>): Promise<string[]> {
+  const now = await Promise.all([...before].map(async ([file, content]) => content === await readIfPresent(join(root, file)) ? [] : [file]));
+  return now.flat();
 }
 
 /** `path` by its real name: its nearest folder that exists, resolved, and the rest as given. */
@@ -346,17 +364,20 @@ export async function proveFile(root: string, path: string, signal: AbortSignal)
   let unread: readonly { line: number; text: string }[] = [];
   let claim = `LemmaScript and Dafny prove these annotations of ${path}:\n` +
     annotations(source ?? "").map((line) => `  ${line}`).join("\n");
+  let before: ReadonlyMap<string, string | undefined> = new Map();
   const evidence = async (outcome: ProofOutcome, output: string, proof: string): Promise<Evidence> => {
     const files = [path, proof];
     const content = await Promise.all(files.map(async (file) => ({ path: file, content: await readIfPresent(join(root, file)) })));
+    const regenerated = await rewritten(root, before);
     return { verifier: "lemmascript", claim, limits, outcome, output, durationMs: Date.now() - started, files,
       contentHash: contentHash(content), ...proofInfo === undefined ? {} : { proofInfo },
-      ...unread.length === 0 ? {} : { unreadSpecifications: unread } };
+      ...unread.length === 0 ? {} : { unreadSpecifications: unread }, ...regenerated.length === 0 ? {} : { regenerated } };
   };
   if (!await dafnyInstalled(signal)) {
     return evidence(proofOutcome(signal.aborted, false, false, false, -1, 0), "Dafny is not installed, so nothing was proved.",
       proofPath(root, path, ""));
   }
+  before = await proofFiles(root, path, signal);
   const [regen, check] = await regenThenCheck(root, path, signal);
   const outcome = outcomeOf(regen, check, signal);
   if ((outcome === "passed" || outcome === "vacuous") && !signal.aborted) {

@@ -3,6 +3,10 @@
 **Status:** Proposed; implementation authorized, human acceptance pending.
 **Date:** 2026-11-01. **Owner:** Tesota's operator.
 
+**Superseded in part, 2026-12-03:** the engine, its project trust and its
+child roles were removed. `tesota verify` keeps declared project checks and
+test reports, and runs a declaration only as the base commits it.
+
 ## Context
 
 Checks without reports lose failure attribution. Projects outside recognized

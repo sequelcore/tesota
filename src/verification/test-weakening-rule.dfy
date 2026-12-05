@@ -170,8 +170,12 @@ method isItem(tokens: seq<Token>, lo: int, hi: int) returns (res: bool)
     }
     k := (k + 1);
   }
-  var i_t0 := placed(tokens, lo, hi);
-  return ((open == 0) && i_t0);
+  var i_branch0 := (open == 0);
+  if i_branch0 {
+    var i_t0 := placed(tokens, lo, hi);
+    i_branch0 := i_t0;
+  }
+  return i_branch0;
 }
 
 method addsItems(before: seq<string>, after: seq<Token>, at: seq<int>) returns (res: bool)

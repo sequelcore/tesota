@@ -1,16 +1,5 @@
 import type { ProofOutcome } from "./proof-outcome-rule.js";
 
-export type ModelSelectionState = "changed" | "unchecked" | "checked";
-
-/** A selected check is fulfilled only by unchanged inputs and a complete current check. */
-//@ ensures \result === "changed" <==> !unchanged
-//@ ensures \result === "checked" <==> unchanged && checked
-//@ ensures \result === "unchecked" <==> unchanged && !checked
-export function modelSelectionState(unchanged: boolean, checked: boolean): ModelSelectionState {
-  if (!unchanged) return "changed";
-  return checked ? "checked" : "unchecked";
-}
-
 /**
  * How one TLC run of a model ended: every reachable state checked and none
  * broke a property (`passed`); TLC found no state to check (`vacuous`); a
@@ -64,9 +53,8 @@ export function reportedTlcRun(run: ModelRun, violated: boolean, deadlocked: boo
 }
 
 /**
- * A run as evidence states its outcome: a violation and a model TLC cannot
- * read, and a deadlock, all fail, so either goes back to the agent (`gateVerdict`); the rest
- * keep their names.
+ * A run as evidence states its outcome: a violation, a model TLC cannot read
+ * and a deadlock all fail (`gateVerdict`); the rest keep their names.
  */
 //@ ensures \result === "failed" <==> (run === "violated" || run === "deadlocked" || run === "assumption_failed" || run === "malformed")
 //@ ensures \result === "passed" <==> run === "passed"
@@ -103,7 +91,7 @@ export function faultVerdict(run: ModelRun, retried: boolean): FaultVerdict {
 }
 
 /**
- * How a model's check ends, for the gate (`gateVerdict`): as its own run
+ * How a model's check ends, for its verdict (`gateVerdict`): as its own run
  * when that did not pass; when it passed, `vacuous` with no planted fault,
  * since nothing shows it can fail; `failed` when a fault passes or is broken,
  * since the model is too weak to trust or its fault must be fixed; `passed`
@@ -128,21 +116,9 @@ export function modelOutcome(main: ModelRun, faults: readonly FaultVerdict[]): P
 }
 
 /**
- * Whether the gate runs TLC on a model as a run settles: only when the
- * request changed the model, one of its faults or a file it covers
- * (`touched`), and neither an earlier check in the request nor a pass in the
- * session read exactly this content (`checkedAsIs`), so an unchanged model
- * is never checked twice.
- */
-//@ ensures \result <==> touched && !checkedAsIs
-export function checksModel(touched: boolean, checkedAsIs: boolean): boolean {
-  return touched && !checkedAsIs;
-}
-
-/**
- * Whether a model may no longer describe its code. A model the request wrote
+ * Whether a model may no longer describe its code. A model the change wrote
  * with its code (`withCode`, from `writtenWithCode`) whose check passed
- * against the code as the request leaves it (`outcome`) is `current`, measured against that
+ * against the code as the change leaves it (`outcome`) is `current`, measured against that
  * end state rather than its confirmed commit. Otherwise: `unknown` when the
  * commit it was last confirmed against is not in the repository;
  * `possibly_stale` when some covered file differs from that commit
@@ -169,7 +145,7 @@ export function staleness(withCode: boolean, outcome: ProofOutcome, confirmedFou
 }
 
 /**
- * Whether one request wrote the model and changed the code it covers: a
+ * Whether one change wrote the model and changed the code it covers: a
  * model written with its code can mirror it, and pass for the same reason
  * the code does, so its evidence counts as weaker.
  */

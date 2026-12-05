@@ -2,7 +2,7 @@
 
 datatype MutantFinding = rejected | survived | inconclusive
 
-datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started
+datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started | unstable
 
 function mutantFinding(outcome: ProofOutcome): MutantFinding
 {

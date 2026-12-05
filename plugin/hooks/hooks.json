@@ -1,0 +1,10 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "tesota hook claude-code session-start", "timeout": 30 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "tesota hook claude-code stop", "timeout": 1800 }] }
+    ]
+  }
+}

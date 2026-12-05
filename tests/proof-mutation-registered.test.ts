@@ -28,6 +28,6 @@ it.runIf(dafny)("flags the registered weak-contract cases whose bodies it can ch
     });
     if (receipt.includes(`  weak contract ${contract?.name} in ${path}`)) flagged.push(path);
   }
-  // maxQuantity's one mutant reads items[1], which its contract rules out; that its contract allows the first item is left to ClaimCheck.
+  // maxQuantity's one mutant reads items[1], which its contract rules out; no mutant checks that its contract allows the first item.
   expect(flagged).toEqual(["clamp.ts", "discount.ts"]);
 }, 900_000);

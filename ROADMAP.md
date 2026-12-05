@@ -5,16 +5,17 @@ Direction, without dates. The plan lives in
 
 ## Principles
 
-- **Check results, not actions.** Permissions limit what the agent may do;
-  they aren't verification.
-- **Evidence is separate from judgment.** A model's opinion is labeled as
-  one, and accepting a change is always yours.
+- **A tool for the agents people already use.** Tesota verifies a change
+  whoever wrote it; it doesn't write code itself.
+- **Deterministic verdicts.** Verdicts come only from tests, proofs, model
+  checks and weakened-evidence detection. Tesota holds no sign-ins and
+  calls no model of its own.
+- **Evidence is separate from judgment.** A model's opinion, when one is
+  added, is labeled as one, and accepting a change is always yours.
 - **Say what wasn't verified.** A passing check never hides what nothing
   checked.
-- **Verification is part of every run.** Nothing skips it, and an
-  unverified run never ends as verified.
-- **Reuse existing tools:** LemmaScript and Dafny, TLC, your project's
-  tests, pi-ai and pi-tui.
+- **Reuse existing tools:** LemmaScript and Dafny, TLC, Quint, and your
+  project's tests.
 - **Verifiers are dependencies.** Tesota contains no verifier. Where no
   existing one fits, such as one that runs without Java or .NET, Sequel
   may maintain one in its own package, held to the same comparison against
@@ -24,19 +25,20 @@ Direction, without dates. The plan lives in
 
 ## Not planned
 
-- **A sandbox of Tesota's own.** An existing operating-system
-  sandbox will be used when automated runs need one.
-- **Surfaces beyond the terminal,** such as a GUI or an ACP server, until a
-  real client exists. A static file your browser opens counts as terminal
-  work.
-- **Model access of its own.** Providers come from pi-ai.
-- **A plan mode.** Ask for a plan in your words; read only
-  [permissions](docs/guides/permissions.md) keep anything from changing.
+- **A coding agent, terminal interface or model access of its own.**
+- **A sandbox of Tesota's own.** Project commands run with your
+  permissions; an existing operating-system sandbox will be used when
+  automated runs need one.
 
 ## Focus areas
 
+- **Verification that can't be skipped:** a required CI check, and hooks
+  that keep Claude Code and Codex from finishing before `tesota verify`
+  passes, then other agents with a hook that can block finishing.
+- **An open receipt format:** the in-toto Statement with a published
+  schema, and an action that checks it.
 - **Evidence per changed path:** which tests exercised each file, run by
-  its workspace's runner, and what a run that changes nothing says
+  its workspace's runner
   ([#669](https://github.com/sequelcore/tesota/issues/669),
   [#674](https://github.com/sequelcore/tesota/issues/674),
   [#536](https://github.com/sequelcore/tesota/issues/536)).
@@ -46,24 +48,9 @@ Direction, without dates. The plan lives in
 - **Receipts you can share:** a page generated from its evidence, and each
   path's owners ([#661](https://github.com/sequelcore/tesota/issues/661),
   [#533](https://github.com/sequelcore/tesota/issues/533)).
-- **Cases a request leaves open:** found before the work, from inputs
-  where readings of the request disagree, and measured first
-  ([#796](https://github.com/sequelcore/tesota/issues/796)).
-- **Background commands that stop before verification**
-  ([#524](https://github.com/sequelcore/tesota/issues/524)).
 - **Fewer prerequisites:** the verification toolchain offered on first use
   ([#688](https://github.com/sequelcore/tesota/issues/688)).
 - Open [bugs](https://github.com/sequelcore/tesota/issues?q=is%3Aissue+is%3Aopen+label%3Abug).
-
-The engine gets what verification needs and fixes to its bugs. Features
-that only match other coding agents wait: a task list, web pages and images
-([#521](https://github.com/sequelcore/tesota/issues/521)–[#523](https://github.com/sequelcore/tesota/issues/523)),
-a session in a new worktree and choosing the model after a plan's limit
-([#579](https://github.com/sequelcore/tesota/issues/579),
-[#597](https://github.com/sequelcore/tesota/issues/597)), working from a
-phone ([#467](https://github.com/sequelcore/tesota/issues/467)), a terminal
-theme that follows yours ([#748](https://github.com/sequelcore/tesota/issues/748))
-and a Roles tab ([#672](https://github.com/sequelcore/tesota/issues/672)).
 
 To propose a change, open an [issue](https://github.com/sequelcore/tesota/issues/new/choose)
 first; see [CONTRIBUTING.md](CONTRIBUTING.md).

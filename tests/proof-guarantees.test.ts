@@ -1,8 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { changedContracts, contractStrength, contracts, unselectedContracts } from "../src/proof-guarantees.js";
-import { GateOperations } from "../src/operations.js";
-import { renderReceipt } from "../src/receipt.js";
-import { emptyReceipt } from "./receipts.js";
+import { Operations } from "../src/operations.js";
 
 /** Every mutant fails its proof: what mutation finds is under test in the proof-mutation tests. */
 vi.mock("../src/verification/lemmascript-verifier.js", async (original) => ({
@@ -28,16 +26,16 @@ const base = [
   "}",
   "",
 ].join("\n");
-// The request fixes clamp's body, and gives total a precondition and a stronger ensures.
+// The change fixes clamp's body, and gives total a precondition and a stronger ensures.
 const changed = base.replace("return 1;", "return 0;").replace("//@ ensures \\result >= 0\nexport function total",
   "//@ requires amount >= 0\n//@ ensures \\result === amount\nexport function total");
 
 it("reads each function's contract, not proof annotations inside bodies or unannotated functions", async () => {
   expect((await contracts("src/rules.ts", base))).toMatchObject([
-    { path: "src/rules.ts", name: "clamp", text: "//@ ensures \\result >= 0\nexport function clamp(value: number): number {",
+    { path: "src/rules.ts", name: "clamp",
       line: 1, endLine: 2, bodyEnd: 5, annotations: [{ line: 1, text: "//@ ensures \\result >= 0" }], readsAbove: true,
       parameters: ["value"] },
-    { path: "src/rules.ts", name: "total", text: "//@ ensures \\result >= 0\nexport function total(amount: number): number {",
+    { path: "src/rules.ts", name: "total",
       line: 11, endLine: 12, bodyEnd: 15 },
   ]);
 });
@@ -46,7 +44,7 @@ it("keeps a contract across comment lines before its function, as LemmaScript do
   const commented = "//@ ensures \\result > 0\n// reviewed\n\n/**\n * Doc.\n */\n/* reviewed\n   again\n*/\nexport function f(): number {\n" +
     "  return 1;\n}\n";
   expect((await contracts("src/rule.ts", commented))).toMatchObject([{ path: "src/rule.ts", name: "f",
-    text: "//@ ensures \\result > 0\nexport function f(): number {", line: 1, endLine: 10, bodyEnd: 12 }]);
+    line: 1, endLine: 10, bodyEnd: 12 }]);
   expect((await contracts("src/rule.ts", commented.replace("// reviewed", "const k = 1;")))).toEqual([]);
 });
 
@@ -96,8 +94,7 @@ it("reads the function annotations before a body's first statement, where LemmaS
     "  //@ assume n < 10", "  const k = n + 1;", "  //@ ensures \\result > 0", "  return k;", "}", "",
     "export function g({ n }: { n: number }): number {", "  //@ ensures \\result === n", "  return n;", "}", ""].join("\n");
   expect((await contracts("src/rule.ts", source))).toMatchObject([
-    { name: "f", line: 1, endLine: 2, bodyEnd: 9, annotations: [{ line: 1, text: "//@ requires n > 0" }, { line: 4, text: "//@ ensures \\result > n" }],
-      text: "//@ requires n > 0\nexport function f(n: number): number {\n//@ ensures \\result > n", parameters: ["n"] },
+    { name: "f", line: 1, endLine: 2, bodyEnd: 9, annotations: [{ line: 1, text: "//@ requires n > 0" }, { line: 4, text: "//@ ensures \\result > n" }], parameters: ["n"] },
     { name: "g", line: 11, endLine: 11, bodyEnd: 14, parameters: undefined },
   ]);
 });
@@ -121,10 +118,9 @@ it("reads the contracts of default-exported functions and arrow functions, as Le
 
 it("measures the strength of a contract a comment separates from its function", async () => {
   const source = "//@ ensures \\result > 0\n// reviewed\nexport function f(): number {\n  return 1;\n}\n";
-  const strength = await contractStrength({ model: undefined, modelRegistry: {} as never }, [],
-    [{ path: "src/rule.ts", source, baseSource: undefined }], new AbortController().signal);
-  expect(strength.contracts).toMatchObject([{ name: "f", lines: ["//@ ensures \\result > 0"] }]);
-  expect(strength.contracts[0]?.mutation.rejected).toBeGreaterThan(0);
+  const strength = await contractStrength([{ path: "src/rule.ts", source, baseSource: undefined }], new AbortController().signal);
+  expect(strength).toMatchObject([{ name: "f", lines: ["//@ ensures \\result > 0"] }]);
+  expect(strength[0]?.mutation.rejected).toBeGreaterThan(0);
 });
 
 it("finds where a function's body closes, past braces inside strings and comments", async () => {
@@ -133,60 +129,22 @@ it("finds where a function's body closes, past braces inside strings and comment
   expect((await contracts("src/rule.ts", source))[0]?.bodyEnd).toBe(8);
 });
 
-it("takes only the contracts the request added or changed, whatever their indentation", async () => {
+it("takes only the contracts the change added or changed, whatever their indentation", async () => {
   expect((await changedContracts("src/rules.ts", changed, base)).map(({ name }) => name)).toEqual(["total"]);
   expect((await changedContracts("src/rules.ts", base.replace("//@ ensures", "  //@ ensures"), base))).toEqual([]);
   expect((await changedContracts("src/rules.ts", changed, undefined)).map(({ name }) => name)).toEqual(["clamp", "total"]);
 });
 
-it("mutates and has a model judge only the changed contracts, and labels the verdict a model's judgment", async () => {
-  const complete = vi.fn((_model: unknown, context: { tools: { name: string }[] }) => Promise.resolve({ stopReason: "toolUse",
-    content: [{ type: "toolCall", id: "1", name: context.tools[0]?.name, arguments: context.tools[0]?.name === "record_comparisons"
-      ? { comparisons: [{ function: 1, verdict: "partial_match", explanation: "It excludes negative amounts." }] }
-      : { informalizations: [{ function: 1, preconditions: "amount >= 0", postcondition: "returns amount", strength: "moderate" }] } }] }));
-  const ctx = { model: { provider: "provider", id: "model", contextWindow: 128_000, maxTokens: 4096 } as never, modelRegistry: { complete } as never };
-  const strength = await contractStrength(ctx, ["total keeps negative amounts"], [{ path: "src/rules.ts", source: changed, baseSource: base }],
-    new AbortController().signal);
-  expect(strength.contracts).toEqual([{ path: "src/rules.ts", name: "total",
+it("mutates only the changed contracts", async () => {
+  const strength = await contractStrength([{ path: "src/rules.ts", source: changed, baseSource: base }], new AbortController().signal);
+  expect(strength).toEqual([{ path: "src/rules.ts", name: "total",
     lines: ["//@ requires amount >= 0", "//@ ensures \\result === amount"], mutation: { rejected: 3, survived: [], inconclusive: 0, equivalent: 0 } }]);
-  expect(strength.contractComparison).toMatchObject({ status: "completed", runs: [{ status: "completed", restatedBy: "provider/model", comparedBy: "provider/model" }],
-    contracts: [{ folder: "", path: "src/rules.ts", name: "total", text: expect.stringContaining("//@ requires amount >= 0"),
-      assessment: { verdict: "partial_match", explanation: "It excludes negative amounts." },
-      restatement: { preconditions: "amount >= 0", postcondition: "returns amount" } }] });
-  const receipt = { ...emptyReceipt, specificationEvidence: { ...emptyReceipt.specificationEvidence, contracts: strength.contracts },
-    requestReview: { ...emptyReceipt.requestReview, contractComparison: strength.contractComparison } };
-  expect(renderReceipt(receipt)).toContain("total in src/rules.ts: the model identified a partial match: It excludes negative amounts.");
-  expect(renderReceipt(receipt)).toContain("restated without the request: assumes amount >= 0; guarantees returns amount");
-  expect(await contractStrength(ctx, [], [{ path: "src/rules.ts", source: base, baseSource: base }], new AbortController().signal))
-    .toEqual({ contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } });
-  expect(complete).toHaveBeenCalledTimes(2);
+  expect(await contractStrength([{ path: "src/rules.ts", source: base, baseSource: base }], new AbortController().signal)).toEqual([]);
 });
 
-it("publishes each contract's mutation and ClaimCheck as operations that ran at once (#590)", async () => {
-  const complete = vi.fn((_model: unknown, context: { tools: { name: string }[] }) => Promise.resolve({ stopReason: "toolUse",
-    content: [{ type: "toolCall", id: "1", name: context.tools[0]?.name, arguments: context.tools[0]?.name === "record_comparisons"
-      ? { comparisons: [{ function: 1, verdict: "no_mismatch_identified", explanation: "Yes." }] }
-      : { informalizations: [{ function: 1, preconditions: "amount >= 0", postcondition: "returns amount", strength: "moderate" }] } }] }));
-  const ctx = { model: { provider: "provider", id: "model", contextWindow: 128_000, maxTokens: 4096 } as never, modelRegistry: { complete } as never };
-  const ops = new GateOperations();
-  ops.beginRun("r");
-  ops.beginAttempt();
-  await contractStrength(ctx, ["total keeps negative amounts"], [{ path: "src/rules.ts", source: changed, baseSource: base }],
-    new AbortController().signal, undefined, ops.forUnit("api"));
-  expect(ops.operations().map(({ method, unit, target, state, result, concurrent }) => ({ method, unit, target, state, result, concurrent })))
-    .toEqual([{ method: "mutation", unit: "api", target: "src/rules.ts#total", state: "ended", result: "done", concurrent: true },
-      { method: "claimcheck", unit: "api", target: "src/rules.ts#total", state: "ended", result: "done", concurrent: true }]);
-});
-
-it("says when ClaimCheck judged nothing", async () => {
-  const strength = await contractStrength({ model: undefined, modelRegistry: {} as never }, [],
-    [{ path: "src/rules.ts", source: changed, baseSource: base }], new AbortController().signal);
-  expect(renderReceipt({ ...emptyReceipt, requestReview: { ...emptyReceipt.requestReview, contractComparison: strength.contractComparison } }))
-    .toContain("  model opinion Contract comparison not_run: no model is selected");
-});
-
-it("names each model when a second one restated", () => {
-  expect(renderReceipt({ ...emptyReceipt, requestReview: { ...emptyReceipt.requestReview, contractComparison: { scope: "eligible_changed_contracts",
-    status: "completed", contracts: [], runs: [{ status: "completed", restatedBy: "other/restater", comparedBy: "provider/model" }] } } }))
-    .toContain("restatement model: other/restater; comparison model: provider/model");
+it("publishes each contract's mutation as an operation", async () => {
+  const ops = new Operations();
+  await contractStrength([{ path: "src/rules.ts", source: changed, baseSource: base }], new AbortController().signal, ops);
+  expect(ops.operations().map(({ method, target, state, result }) => ({ method, target, state, result })))
+    .toEqual([{ method: "mutation", target: "src/rules.ts#total", state: "ended", result: "done" }]);
 });

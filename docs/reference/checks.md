@@ -1,44 +1,34 @@
 # Checks
 
 Every rule each check follows. [How verification works](../concepts/verification.md)
-explains why; [Receipt v3](../receipt-v3.md) specifies what the receipt
+explains why; [Receipt v4](../receipt-v4.md) specifies what the receipt
 records.
-
-## When a run is verified
-
-A run is verified when generation ends after a tool call that may change
-files started and a change was observed. Built-in readers and questions
-don't count; `prove` does, since it regenerates proof files. A read-only
-session never verifies another session's edits in a shared folder. An
-unanswered question ends generation; the changes are still checked.
 
 ## Change scope
 
-- **In Git:** Tesota captures `HEAD` and the content of dirty paths at the
-  first call that may change files, and again at the end. Commits made
-  during the request, deletions and untracked files all count.
-- **Inherited changes:** files already dirty whose content stayed the same
-  stay out of proof and exercise scope; commands still run with them.
-- **Attribution:** when the captures and history can't credit a change to
-  the request, its files are still checked, but measurements that need a
-  reliable start are left out ([Receipt v3](../receipt-v3.md#run-metadata)).
-- **Gaps:** an unreadable capture or a file too large to hash can't show
-  that nothing changed. Weakening checks compare with the starting commit.
-- **Outside Git:** a private snapshot in `~/.tesota/snapshots`, without
-  `.env` and `.env.*`, ignored files, dependencies or build output. Home
-  folders, drive roots and folders past the size or reading limits are
-  refused. A folder of repositories is checked one unit per repository.
+- **The change:** everything in the checkout that differs from the commit
+  `--base` names, committed or not: edits, deletions and untracked files.
+- **No history:** no commit history is read to credit a change to anyone.
+- **Gaps:** an unreadable file or one too large to hash can't show that
+  nothing changed. Weakening checks compare with the base.
+- **One repository:** the one the current folder is in. A folder outside
+  Git isn't verified.
 
-## Repairs
+## Unstable commands
 
-A failure goes back unless the same one already did, compared by proof
-output, failing test names, surviving changes or counterexamples. A
-command without test reports gets one repair attempt.
+A project command that fails runs once more, alone. When the second run
+passes, the command is `unstable`: not a pass, and not a failure of the
+change. The receipt asks the reviewer to decide, so it stands at best
+`incomplete`, and `tesota verify` exits 4 rather than 1. An unstable
+command never runs on the base. The receipt shows the last 20 lines of a
+failed or unstable command's output, and its JSON keeps both runs.
 
-A failed project command runs on the starting commit too. A failure stays
-from the agent only when both test reports show every failing test failing
-there. Otherwise it returns with the attribution gap; the engine allows
-32 automatic continuations. A timeout stays unknown and never runs on the base.
+## Base comparison
+
+A failed project command that fails again runs on the base too. A failure isn't charged to
+the change only when both test reports show every failing test failing
+there; otherwise it stays a failure with its origin unknown. A timeout
+stays unknown and never runs on the base.
 
 ## Proofs
 
@@ -47,13 +37,15 @@ hand-written additions, and Dafny verifies it, five minutes per process. A
 clean exit that verifies nothing earns no proof. Proofs sit beside their
 sources, or under `proof-dir` in `lemmascript.json`; a changed `.dfy` or
 `.dfy.gen` is traced back to its source and confirmed with `lsc config`.
+Regeneration writes into the project: the receipt names each proof file
+it wrote or rewrote, for the change to commit.
 
 A proof is conditional on `//@ assume`, `//@ extern`, `//@ skip`, selective
 `//@ verify` and hand-written Dafny axioms, and is shown with those
 qualifications.
 
 Selection and attachment come from LemmaScript's metadata;
-[dropped specifications and abstraction limits](../receipt-v2.md#evidence)
+[dropped specifications and abstraction limits](../receipt-v4.md#evidence)
 are gaps. Tesota's parser supplies positions only.
 
 A proof holds in LemmaScript's model of TypeScript:
@@ -94,14 +86,14 @@ minutes; on Windows they run in Git's bash.
 [Declared checks](configuration.md#project-checks) replace discovery;
 plain test scripts receive fresh reports.
 
-Changed test files run against the starting code in a temporary worktree,
+Changed test files run against the base in a temporary worktree,
 through the owning package's `test` script: alone for plain Bun, Vitest
 and Jest scripts, otherwise as the project's whole checks. A member
 without `test` uses the nearest workspace root with one; with neither, the
 test isn't run, and lint alone is no exercise. Reports must show the
 selected tests ran; a filter that also picks other files is named.
 
-A test earns exercise evidence only when it fails on the starting code and
+A test earns exercise evidence only when it fails on the base and
 passes with the change, and the command passes with the whole change in
 the same worktree. A test that passes on the start doesn't depend on the
 change. Changed dependency manifests or lockfiles leave the result unknown.
@@ -136,34 +128,19 @@ file-level flag. These are review flags: a legitimate change can trigger
 one, and some weakening goes unflagged. A diff too large to read is
 reported as unchecked.
 
-## Model opinions
-
-- **ClaimCheck:** one request restates each contract without your request;
-  another compares that with your request.
-- **Open cases:** reads saved requests and supplied issue context, excluding
-  the change, other files and URLs; lists inputs with multiple plausible
-  results. Two minutes; `off` turns it off.
-
-Both read, before your request, the earlier unverified requests back to
-the last successful settlement, as many whole requests as fit the model's
-context, by token estimate; the receipt names any left out.
-
-## Evidence and export
+## Evidence
 
 Evidence records the checker, outcome, output, duration and a hash of its
-files. A pass whose files changed is dropped before publishing, keeping
-the checked hash. Export rechecks proof, command and model evidence
-against the commit and refuses if it doesn't hold exactly what the checks
-saw. As a Statement, `verified` and `unchanged` state `COMPLETED`, `failed`
-states `FAILED` and a stopped run `CANCELLED`; `incomplete` and
+files. A pass whose files changed is dropped before the receipt is written, keeping
+the checked hash. The receipt names evidence whose files the commit `HEAD` names no longer
+holds as checked, and files that commit changed that the receipt doesn't
+cover. As a Statement, `verified` and `unchanged` state `COMPLETED`, `failed`
+states `FAILED` and a stopped verification `CANCELLED`; `incomplete` and
 `unverified` aren't exported.
 
-## Stops and recovery
+## Stops
 
-A question waits until you answer, dismiss it or stop. Stopping during
-verification interrupts the check and its processes; the receipt claims no
-evidence and lists changed files from a read-only inventory, thirty
-seconds at most. If the process dies, reopening the session records the
-run once: a call that may have changed files gets a receipt that verified
-nothing; unfinished reads are marked as having no effect, other started
-calls as unknown, unstarted ones as not run. Nothing is replayed.
+An interrupt during verification stops the check and its processes and
+waits for them. The receipt claims no evidence, says what was running, and
+lists changed files from a read-only inventory, thirty seconds at most;
+the command exits 130.

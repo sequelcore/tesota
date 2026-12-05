@@ -3,7 +3,7 @@ export type AnnotationKind = "requires" | "ensures" | "assume" | "skip" | "other
 
 /**
  * Whether one annotation line a change removed (`removed`) or added, against
- * the request's base, may weaken what its proof shows: a removed or changed
+ * the base, may weaken what its proof shows: a removed or changed
  * `requires` or `ensures` changes the contract the proof is about, an added
  * `requires` on a function the base already had (`existed`) narrows its
  * contract, an added `skip` on something the base already had leaves it out
@@ -18,7 +18,7 @@ export function weakens(kind: AnnotationKind, removed: boolean, matched: boolean
   return kind === "assume" || (kind === "requires" || kind === "skip") && existed;
 }
 
-/** A script selected at the request's base may weaken evidence when its command changes or it is no longer selected. */
+/** A script selected at the base may weaken evidence when its command changes or it is no longer selected. */
 //@ ensures \result <==> (wasSelected && (!isSelected || !sameCommand))
 export function checkScriptWeakens(wasSelected: boolean, isSelected: boolean, sameCommand: boolean): boolean {
   return wasSelected && (!isSelected || !sameCommand);

@@ -2,14 +2,13 @@ import type { ModelRun } from "./model-rule.js";
 import type { ProofOutcome } from "./proof-outcome-rule.js";
 
 /**
- * What one finding of a receipt asks of the operator: a decision before
- * accepting the change (`decide`), such as a proof or command that still
- * fails, a weak contract, a change that may weaken the evidence or a test
- * that passes without the change; a gap to know about (`gap`), such as lines
- * no proof covers; evidence that holds (`holds`); or a model's opinion
- * (`opinion`), which is a candidate and never evidence.
+ * What one finding of a receipt asks of the reviewer: a decision before
+ * accepting the change (`decide`), such as a proof or command that fails, a
+ * weak contract, a change that may weaken the evidence or a test that passes
+ * without the change; a gap to know about (`gap`), such as lines no proof
+ * covers; or evidence that holds (`holds`).
  */
-export type Standing = "decide" | "gap" | "holds" | "opinion";
+export type Standing = "decide" | "gap" | "holds";
 
 /** A path receives exercise credit only from its own observed assertion sensitivity on current passing evidence. */
 //@ ensures \result <==> (noticed && passed && current)
@@ -17,31 +16,9 @@ export function sourceCredit(noticed: boolean, passed: boolean, current: boolean
   return noticed && passed && current;
 }
 
-/** Review completeness describes model observations only; it never participates in mechanical standing. */
-//@ requires total >= 0 && completed >= 0 && partial >= 0 && disabled >= 0 && completed + partial + disabled <= total
-//@ ensures \result === "completed" <==> (total > 0 && completed === total)
-//@ ensures \result === "disabled" <==> (total > 0 && disabled === total)
-//@ ensures \result === "partial" <==> (partial > 0 || (completed > 0 && completed < total))
-//@ ensures \result === "not_run" <==> (completed === 0 && partial === 0 && (total === 0 || disabled < total))
-export function reviewStatus(total: number, completed: number, partial: number, disabled: number): "completed" | "partial" | "not_run" | "disabled" {
-  if (total > 0 && completed === total) return "completed";
-  if (total > 0 && disabled === total) return "disabled";
-  if (partial > 0 || completed > 0) return "partial";
-  return "not_run";
-}
-
-/** Unverified external effects prevent an overall verified or unchanged claim, preserving a known failure. */
-//@ ensures effects > 0 && standing !== "failed" ==> \result === "incomplete"
-//@ ensures effects <= 0 || standing === "failed" ==> \result === standing
-export function externalStanding(standing: "verified" | "incomplete" | "failed" | "unverified" | "unchanged", effects: number):
-  "verified" | "incomplete" | "failed" | "unverified" | "unchanged" {
-  return effects > 0 && standing !== "failed" ? "incomplete" : standing;
-}
-
 /**
- * How many findings need the operator: only those the checks established,
- * so a model's opinion never counts, however it reads. The receipt is clean
- * when none does.
+ * How many findings need the reviewer: those that decide. The receipt is
+ * clean when none does.
  */
 //@ ensures 0 <= \result && \result <= standings.length
 //@ ensures \result === 0 <==> !exists(k: nat, k < standings.length && standings[k] === "decide")
@@ -59,26 +36,8 @@ export function decisions(standings: readonly Standing[]): number {
 }
 
 /**
- * Whether a summary of one check's findings must say how many of them hold,
- * as in "Contract strong (1 of 4)": some finding of that check needs the
- * operator or is a gap, so its label alone would read as if every one held.
- * A model's opinion is never evidence either way.
- */
-//@ ensures \result <==> exists(k: nat, k < standings.length && (standings[k] === "decide" || standings[k] === "gap"))
-export function partlyHolds(standings: readonly Standing[]): boolean {
-  let k = 0;
-  while (k < standings.length) {
-    //@ invariant 0 <= k && k <= standings.length
-    //@ invariant !exists(j: nat, j < k && (standings[j] === "decide" || standings[j] === "gap"))
-    if (standings[k] === "decide" || standings[k] === "gap") return true;
-    k = k + 1;
-  }
-  return false;
-}
-
-/**
  * The color of a receipt's verdict, in the conversation and in the footer
- * alike: red when a check failed among what needs the operator, amber when
+ * alike: red when a check failed among what needs the reviewer, amber when
  * something needs them or is a gap, green only when neither, so a receipt
  * with gaps never reads as wholly verified.
  */
@@ -125,14 +84,15 @@ export function methodStanding(held: number, partly: number, failed: number, run
  * past its limit or was stopped; one that checked nothing (a proof Dafny
  * verified nothing of, a model with no reachable state); and a model TLC or
  * Quint couldn't read, including one whose header Tesota refused before TLC
- * started, or with only broken faults or none. `run` is a model's own run,
+ * started, or with only broken faults or none; and a command that failed,
+ * then passed run again alone (`unstable`). `run` is a model's own run,
  * and is not read for a proof or a command.
  */
 //@ ensures \result === "failed" <==> !stale && ((kind === "model" && (run === "violated" || run === "deadlocked" || run === "assumption_failed" || (run === "passed" && faultPasses))) || (kind !== "model" && outcome === "failed"))
 //@ ensures \result === "passed" <==> !stale && outcome === "passed" && (kind !== "model" || (run === "passed" && !faultPasses))
 //@ ensures \result === "passed" || \result === "failed" || \result === "gap"
 //@ ensures stale ==> \result === "gap"
-//@ ensures kind !== "model" && (outcome === "vacuous" || outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled") ==> \result === "gap"
+//@ ensures kind !== "model" && (outcome === "vacuous" || outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled" || outcome === "unstable") ==> \result === "gap"
 //@ ensures kind === "model" && (run === "malformed" || run === "vacuous" || run === "timed_out" || run === "cancelled" || run === "not_started") ==> \result === "gap"
 export function checkEnd(kind: "proof" | "command" | "model", stale: boolean, outcome: ProofOutcome, run: ModelRun,
   faultPasses: boolean): "passed" | "failed" | "gap" {
@@ -146,27 +106,43 @@ export function checkEnd(kind: "proof" | "command" | "model", stale: boolean, ou
 }
 
 /**
- * The process result an exported receipt states (`tesota receipt --json`),
+ * The process result an exported receipt states (`tesota verify --json`),
  * from the values the agentic process evidence proposal defines for
- * `predicate.result`: `CANCELLED` ("stopped before completion") when the
- * run stopped before Tesota verified it; otherwise `COMPLETED` ("finished
- * successfully") only when the run stands `verified` or `unchanged`;
- * `FAILED` ("ended unsuccessfully") when a check ran and showed the change
- * wrong; and `none` for `incomplete` and `unverified`, which no value states
- * truthfully and which the export refuses, so it never states a success it
- * didn't observe.
+ * `predicate.result`: `CANCELLED` ("stopped before completion") when
+ * verification stopped before it finished; `FAILED` ("ended
+ * unsuccessfully") when a check ran and showed the change wrong; otherwise
+ * `COMPLETED` ("finished successfully"): verification finished, and the
+ * receipt's standing, exported beside it, says what it established.
  */
 //@ requires standing === "verified" || standing === "incomplete" || standing === "failed" || standing === "unverified" || standing === "unchanged"
 //@ ensures \result === "CANCELLED" <==> stopped
-//@ ensures \result === "COMPLETED" <==> (!stopped && (standing === "verified" || standing === "unchanged"))
 //@ ensures \result === "FAILED" <==> (!stopped && standing === "failed")
-//@ ensures \result === "none" <==> (!stopped && (standing === "incomplete" || standing === "unverified"))
+//@ ensures \result === "COMPLETED" <==> (!stopped && standing !== "failed")
 export function statementResult(stopped: boolean, standing: "verified" | "incomplete" | "failed" | "unverified" | "unchanged"):
-  "CANCELLED" | "COMPLETED" | "FAILED" | "none" {
+  "CANCELLED" | "COMPLETED" | "FAILED" {
   if (stopped) return "CANCELLED";
-  if (standing === "verified" || standing === "unchanged") return "COMPLETED";
   if (standing === "failed") return "FAILED";
-  return "none";
+  return "COMPLETED";
+}
+
+/**
+ * `tesota verify`'s exit code for a receipt it wrote: 130 when verification
+ * stopped; 1 when a check ran and showed the change wrong; 0 when the
+ * receipt stands `verified` or `unchanged`; and 4 when it stands
+ * `incomplete` or `unverified`, which leaves findings for a reviewer. Exit 3,
+ * "could not verify", is for runs that write no receipt, so no standing maps
+ * to it.
+ */
+//@ requires standing === "verified" || standing === "incomplete" || standing === "failed" || standing === "unverified" || standing === "unchanged"
+//@ ensures \result === 130 <==> stopped
+//@ ensures \result === 1 <==> (!stopped && standing === "failed")
+//@ ensures \result === 0 <==> (!stopped && (standing === "verified" || standing === "unchanged"))
+//@ ensures \result === 4 <==> (!stopped && (standing === "incomplete" || standing === "unverified"))
+export function verifyExit(stopped: boolean, standing: "verified" | "incomplete" | "failed" | "unverified" | "unchanged"): number {
+  if (stopped) return 130;
+  if (standing === "failed") return 1;
+  if (standing === "verified" || standing === "unchanged") return 0;
+  return 4;
 }
 
 /**
@@ -180,8 +156,8 @@ export function pathCovered(proved: boolean, tested: boolean, exercised: boolean
 }
 
 /**
- * Where a run's verification stands, one meaning on every surface:
- * `failed` when it stopped or something needs the operator (`decisions`) and
+ * Where a receipt's verification stands, one meaning on every surface:
+ * `failed` when it stopped or something needs the reviewer (`decisions`) and
  * a check failed, `incomplete` when either holds without a failed check.
  * A check failed only when it ran and showed the change wrong: a failing
  * test, a proof that doesn't hold, a model that breaks a rule, alike for
@@ -196,7 +172,7 @@ export function pathCovered(proved: boolean, tested: boolean, exercised: boolean
  *
  * One entry per changed path: `proved[k]` when the receipt does not list it
  * as unproved (it proved, or is a test or comments-only file, which its
- * `unverified` leaves out); `tested[k]` when its unit ran at least one
+ * `unverified` leaves out); `tested[k]` when the change ran at least one
  * command and every one passed; `exercised[k]` from a path-specific source
  * measurement: a reported assertion noticed that path's reversion and the
  * final candidate control passed on content that remains current (`sourceCredit`).

@@ -49,10 +49,10 @@ it("counts the change's lines by category as git diff --numstat does, untracked 
     "icon.bin": "\u0000b",
   });
   rmSync(join(root, "old.md"));
-  // New, then ignored during the request: Git lists it nowhere, yet it is the request's and counts whole.
+  // New, then ignored: Git lists it nowhere, yet it is part of the change and counts whole.
   write(root, { "src/hidden.ts": "export const h = 1;\n", ".gitignore": "src/hidden.ts\n" });
   git(root, "add", "src/price.ts", "src/client.ts");
-  // restored.ts was changed during the request and put back as the base has it, so it counts nothing.
+  // restored.ts was changed and put back as the base has it, so it counts nothing.
   const changed = ["src/price.ts", "src/client.ts", "tests/price.test.ts", "tests/gen.test.ts", "vite.config.ts", "README.md",
     "migrations/001.sql", "logo.png", "icon.bin", "old.md", "src/restored.ts", "src/hidden.ts"];
   expect(await changeLines(root, base, changed)).toEqual({
@@ -68,11 +68,10 @@ it("counts the change's lines by category as git diff --numstat does, untracked 
   expect(git(root, "diff", "--numstat", base, "--", "src/price.ts").trim()).toBe("2\t1\tsrc/price.ts");
 });
 
-it("counts only the files it is given, and every line of each before the first commit", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-lines-"));
-  git(root, "init", "-q");
+it("counts only the files it is given, and every line of an untracked one", async () => {
+  const { root, base } = repository({ "kept.txt": "k\n" });
   write(root, { "src/a.ts": "a\nb\n", "notes.md": "x\n" });
-  expect(await changeLines(root, null, ["src/a.ts"])).toEqual({
+  expect(await changeLines(root, base, ["src/a.ts"])).toEqual({
     implementation: { added: 2, removed: 0 }, tests: { added: 0, removed: 0 }, other: { added: 0, removed: 0 }, binary: [], generated: [] });
 });
 

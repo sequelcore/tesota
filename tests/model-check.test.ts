@@ -1,13 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, onTestFinished } from "vitest";
-import { checkModel, modelContent, modelHeader, modelReport, plannedModels, tlcCounterexample, unheadedReport } from "../src/model-check.js";
+import { checkModel, modelChecker, modelContent, modelHeader, plannedModels, tlcCounterexample } from "../src/model-check.js";
 import { inProject } from "../src/model-files.js";
-import { GateOperations } from "../src/operations.js";
+import { Operations, type OperationSpec } from "../src/operations.js";
 import { counterexampleSteps, modelFinding } from "../src/receipt.js";
-import { graphPreviewRows } from "../src/messages.js";
 
 
 const roots: string[] = [];
@@ -93,7 +92,7 @@ it("tells a counterexample as numbered steps in the model's names, each with wha
   expect(tlcCounterexample("Model checking completed. No error has been found.")).toBeUndefined();
 });
 
-it("plans the models a request touched, and finds the models it changed with no header", async () => {
+it("plans the models a change touched, and finds the models it changed with no header", async () => {
   const { root } = repository((base) => ({ "models/Counter.tla": spec("Counter", header(base)), "models/Counter.cfg": config(true),
     "models/CounterNoLock.cfg": config(false), "models/Other.tla": spec("Other", ""), "models/Other.cfg": config(true),
     "models/Helper.tla": "---- MODULE Helper ----\n====\n" }));
@@ -101,7 +100,6 @@ it("plans the models a request touched, and finds the models it changed with no 
   expect(touched.models.map(({ path, touched: changed }) => [path, changed])).toEqual([["models/Counter.tla", true]]);
   expect(touched.unheaded).toEqual(["models/Other.tla"]);
   expect((await plannedModels(root, ["README.md"])).models[0]?.touched).toBe(false);
-  expect(unheadedReport(touched.unheaded)).toContain("tesota-model");
 });
 
 it("sends back a header that misses a part, without running TLC", async () => {
@@ -111,7 +109,7 @@ it("sends back a header that misses a part, without running TLC", async () => {
   expect(check.evidence.outcome).toBe("failed");
   expect(check.problems).toHaveLength(3);
   expect(check.staleness).toBe("unknown");
-  expect(modelReport(check)).toContain("names no invariant");
+  expect(check.problems.join("\n")).toContain("names no invariant");
 });
 
 it("sends back a Quint model that starts with a byte-order mark, which Quint rejects", async () => {
@@ -132,7 +130,6 @@ it("asks for an invariant's name when the header states it in words, and never t
   const check = await checkModel(root, "models/Counter.tla", ["models/Counter.tla"], new AbortController().signal);
   expect(check.problems).toEqual(["`no update is lost` is not the name of a definition: `invariant:` takes the names of the model's " +
     "invariant definitions, separated by commas, such as `invariant: NeverOversold`"]);
-  expect(modelReport(check)).toMatch(/^Tesota: the header of the model models\/Counter\.tla is not complete:/u);
   const planned = await plannedModels(root, ["models/Copy.tla"]);
   expect(planned.models.map(({ path }) => path)).toEqual(["models/Counter.tla", "models/Racy.tla"]);
   expect(planned.unheaded).toEqual([]);
@@ -166,9 +163,7 @@ it("sends back header paths that leave the project, without reading them or runn
 it("publishes the main run, each planted fault under it, with TLC's own command (#590)", async () => {
   const { root } = repository((base) => ({ "models/Counter.tla": spec("Counter", header(base)), "models/Counter.cfg": config(true),
     "models/CounterNoLock.cfg": config(false) }));
-  const ops = new GateOperations();
-  ops.beginRun("r");
-  ops.beginAttempt();
+  const ops = new Operations();
   await checkModel(root, "models/Counter.tla", ["src/counter.ts"], new AbortController().signal, ops);
   expect(ops.operations().map(({ method, state, result }) => [method, state, result])).toEqual([["model_main", "ended", "passed"],
     ["model_fault", "ended", "failed"]]);
@@ -190,8 +185,8 @@ it("model-checks a model whose planted fault breaks its invariant, and says its 
   expect(check.evidence.files).toEqual(["models/Counter.tla", "models/Counter.cfg", "models/CounterNoLock.cfg", "src/counter.ts"]);
 }, 120_000);
 
-it("never calls a model stale when the request wrote it with its code and it passed against the code as left", async () => {
-  // The model's confirmed commit predates the covered code's change in this request.
+it("never calls a model stale when the change wrote it with its code and it passed against the code as left", async () => {
+  // The model's confirmed commit predates the covered code's change here.
   const { root } = repository((commit) => ({ "models/Counter.tla": spec("Counter", header(commit)), "models/Counter.cfg": config(true),
     "models/CounterNoLock.cfg": config(false) }));
   write(root, { "src/counter.ts": "export async function increment(): Promise<void> { await Promise.resolve(); }\n" });
@@ -211,166 +206,12 @@ it("sends back a model whose planted fault passes, and one that breaks, with its
   expect(weak.evidence.outcome).toBe("failed");
   expect(weak.faults.map(({ verdict }) => verdict)).toEqual(["passes"]);
   expect(weak.writtenWithCode).toBe(false);
-  expect(modelReport(weak)).toContain("cannot tell them from the code");
   const racy = await checkModel(root, "models/Racy.tla", ["models/Racy.tla", "src/counter.ts"], new AbortController().signal);
   expect(racy.run).toBe("violated");
   expect(racy.writtenWithCode).toBe(true);
   expect(racy.counterexample?.violation).toBe("Invariant NoLostUpdate is violated.");
   expect(racy.counterexample?.steps.map(({ action }) => action)).toEqual(["initial state", "Read(1)", "Read(2)", "Write(1)", "Write(2)"]);
-  expect(modelReport(racy)).toMatch(/1\. initial state: .*\n2\. Read\(1\): /u);
-}, 120_000);
-
-it("captures the nine reached states beside the session from the evidence run", async () => {
-  const { root } = repository((base) => ({ "models/Counter.tla": spec("Counter", header(base)), "models/Counter.cfg": config(true),
-    "models/CounterNoLock.cfg": config(false) }));
-  const sessionFile = join(root, "session.jsonl");
-  const check = await checkModel(root, "models/Counter.tla", [], new AbortController().signal, undefined, undefined, { sessionFile });
-  expect(check.run).toBe("passed");
-  expect(check.capture?.status).toBe("captured");
-  const manifest = JSON.parse(readFileSync(check.capture?.manifest ?? "", "utf8"));
-  expect(manifest.graph.states).toHaveLength(9);
-  const preview = graphPreviewRows(check.capture, 80);
-  expect(preview.join("\n")).toContain("9 states reached");
-  expect(preview.filter((row) => row.startsWith("| ")).length).toBeGreaterThan(0);
-  expect(preview.filter((row) => row.startsWith("| ")).length).toBeLessThanOrEqual(6);
-  expect(readFileSync(join(root, manifest.artifacts.txt.file), "utf8")).toContain(`1: ${manifest.graph.states[0].fingerprint}\n`);
-  expect(readFileSync(join(root, manifest.artifacts.mmd.file), "utf8")).toContain(`n1["1: ${manifest.graph.states[0].fingerprint}"]`);
-  expect(manifest.exploration).toBe("complete");
-  expect(manifest.binding.sessionFile).toBe(sessionFile);
-  expect(manifest.binding.tlcVersion).toMatch(/^TLC2 Version/);
-  expect(manifest.binding.evidenceHash).toBe(check.evidence.contentHash);
-  expect(manifest.graph.states.every((state: { fingerprint: unknown }) => typeof state.fingerprint === "string")).toBe(true);
-  for (const extension of ["dot", "mmd", "txt"]) expect(existsSync(join(root, manifest.artifacts[extension].file))).toBe(true);
-}, 120_000);
-
-it("labels an early failing exploration and its counts partial", async () => {
-  const { root } = repository((base) => ({ "models/Racy.tla": spec("Racy", header(base, "models/Locked.cfg lock kept")),
-    "models/Racy.cfg": config(false), "models/Locked.cfg": config(true) }));
-  const check = await checkModel(root, "models/Racy.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl") });
-  expect(check.run).toBe("violated");
-  expect(check.capture?.status).toBe("captured");
-  const manifest = JSON.parse(readFileSync(check.capture?.manifest ?? "", "utf8"));
-  expect(manifest.exploration).toBe("partial");
-  expect(manifest.counts.kind).toBe("lower_bounds");
-  expect(manifest.counts.reached).toBe(check.states);
-  expect(manifest.graph.trace).toHaveLength(5);
-  const preview = graphPreviewRows(check.capture, 80).join("\n");
-  expect(preview).toContain("Counterexample path");
-  expect(preview).toContain("Partial exploration: counts are at least these numbers");
-  expect(preview).toContain("≥1 state reported violating");
-}, 120_000);
-
-const ring = (base: string): Record<string, string> => ({
-  "models/Ring.tla": `${header(base, "models/Fault.cfg same model").replace("invariant: NoLostUpdate", "invariant: Safe, Other")}
----- MODULE Ring ----
-EXTENDS Naturals
-VARIABLE x
-Init == x = 0
-Next == x' = (x + 1) % 320
-Spec == Init /\\ [][Next]_x
-Safe == x < 160
-Other == x # 7
-====
-`,
-  "models/Ring.cfg": "SPECIFICATION Spec\n", "models/Fault.cfg": "SPECIFICATION Spec\n",
-});
-
-it("keeps the complete 320-state continued exploration but never treats exit zero as a pass", async () => {
-  const { root } = repository(ring);
-  const check = await checkModel(root, "models/Ring.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl"), continue: true });
-  expect(check.run).toBe("violated");
-  expect(check.evidence.outcome).toBe("failed");
-  expect(check.capture?.status).toBe("captured");
-  const manifest = JSON.parse(readFileSync(check.capture?.manifest ?? "", "utf8"));
-  expect(manifest.binding.exitCode).toBe(0);
-  expect(manifest.exploration).toBe("complete");
-  expect(manifest.counts).toEqual({ kind: "exact", reached: 320, edges: 320, violating: 161 });
-  expect(manifest.graph.violations.Safe).toHaveLength(160);
-  expect(manifest.graph.violations.Other).toHaveLength(1);
-}, 120_000);
-
-it("maps a red initial state from TLC's property report, not the last dumped node", async () => {
-  const { root } = repository((base) => ({
-    "models/Initial.tla": `${header(base, "models/Fault.cfg bad init").replace("invariant: NoLostUpdate", "invariant: Safe")}
----- MODULE Initial ----
-EXTENDS Naturals
-VARIABLE x
-Init == x \\in {0, 1, 2}
-Next == x' = x
-Spec == Init /\\ [][Next]_x
-Safe == x # 1
-====
-`, "models/Initial.cfg": "SPECIFICATION Spec\n", "models/Fault.cfg": "SPECIFICATION Spec\n",
-  }));
-  const check = await checkModel(root, "models/Initial.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl"), continue: true });
-  expect(check.run).toBe("violated");
-  expect(check.capture?.status).toBe("captured");
-  const manifest = JSON.parse(readFileSync(check.capture?.manifest ?? "", "utf8"));
-  const red = manifest.graph.states.filter((state: { fingerprint: string }) => manifest.graph.violations.Safe.includes(state.fingerprint));
-  expect(red).toEqual([{ fingerprint: expect.any(String), valuation: "x = 1" }]);
-  expect(manifest.graph.states.at(-1).valuation).toBe("x = 2");
-}, 120_000);
-
-it("records a bounded capture failure without changing a continued violation verdict", async () => {
-  const { root } = repository(ring);
-  const check = await checkModel(root, "models/Ring.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl"), continue: true, limits: { bytes: 128, states: 1, edges: 1 } });
-  expect(check.run).toBe("violated");
-  expect(check.evidence.outcome).toBe("failed");
-  expect(check.capture?.status).toBe("limited");
-  const manifest = JSON.parse(readFileSync(check.capture?.manifest ?? "", "utf8"));
-  expect(manifest.status).toBe("limited");
-  expect(manifest.limits).toEqual({ bytes: 128, states: 1, edges: 1 });
-  expect(manifest.binding.evidenceHash).toBe(check.evidence.contentHash);
-}, 120_000);
-
-it("marks assertion graph extraction unavailable instead of publishing zero violations", async () => {
-  const { root } = repository((base) => ({
-    "models/Assertion.tla": `${header(base, "models/Fault.cfg assertion").replace("invariant: NoLostUpdate", "invariant: Safe")}
----- MODULE Assertion ----
-EXTENDS Naturals, TLC
-VARIABLE x
-Init == x = 0
-Next == x' = 1 /\\ Assert(x # 1, "unsafe state")
-Spec == Init /\\ [][Next]_x
-Safe == x >= 0
-====
-`, "models/Assertion.cfg": "SPECIFICATION Spec\n", "models/Fault.cfg": "SPECIFICATION Spec\n",
-  }));
-  const check = await checkModel(root, "models/Assertion.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl") });
-  expect(check.evidence.outcome).toBe("failed");
-  expect(check.capture?.status).toBe("unavailable");
-}, 120_000);
-
-it("marks the graph unavailable, never captured, when a model that doesn't parse leaves no graph file", async () => {
-  const { root } = repository((base) => ({
-    "models/Broken.tla": `${header(base, "models/Fault.cfg broken").replace("invariant: NoLostUpdate", "invariant: Safe")}
----- MODULE Broken ----
-VARIABLE x
-Init == x =
-====
-`, "models/Broken.cfg": "INIT Init\n", "models/Fault.cfg": "INIT Init\n",
-  }));
-  const check = await checkModel(root, "models/Broken.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl") });
-  expect(check.run).toBe("malformed");
-  expect(check.capture).toMatchObject({ status: "unavailable", reason: expect.stringContaining("wrote no state graph") });
-}, 120_000);
-
-it("keeps a passing verdict when the artifact directory cannot be written", async () => {
-  const { root } = repository((base) => ({ "models/Counter.tla": spec("Counter", header(base)), "models/Counter.cfg": config(true),
-    "models/CounterNoLock.cfg": config(false), "not-a-directory": "file, not a directory" }));
-  const check = await checkModel(root, "models/Counter.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "not-a-directory", "session.jsonl") });
-  expect(check.run).toBe("passed");
-  expect(check.evidence.outcome).toBe("passed");
-  expect(check.capture?.status).toBe("failed");
-  expect(check.faults[0]?.verdict).toBe("caught");
-  expect(check.faults[0]?.capture?.status).toBe("failed");
+  expect(racy.counterexample === undefined ? "" : counterexampleSteps(racy.counterexample).join("\n")).toMatch(/1\. initial state: .*\n2\. Read\(1\): /u);
 }, 120_000);
 
 /** The faulty branch stops at zero before TLC reaches the other branch's deeper states. */
@@ -393,29 +234,23 @@ Safety == ${safe}
 
 it("does not catch a deadlock-only fault; retries and reports it as too weak (#762)", async () => {
   const { root } = repository(base => deadlockingFault(base, "x <= 4"));
-  const ops = new GateOperations();
+  const ops = new Operations();
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal, ops);
   expect(check.faults[0]?.verdict).toBe("passes");
   expect(check.evidence.outcome).toBe("failed");
-  const finding = modelFinding({ ...check, verdict: "send_back" });
+  const finding = modelFinding({ ...check, verdict: "failed" });
   expect(finding.more.join("\n")).toContain("fault models/Fault.cfg deadlocked without breaking Safety");
   expect(finding.more.join("\n")).toContain("checked again without the deadlock check, declared properties hold: too weak for this fault");
   expect(ops.operations().filter(op => op.target.includes("-deadlock"))).toHaveLength(1);
 }, 120_000);
 
-it("catches a declared invariant on the deadlock retry and captures that run's graph (#762)", async () => {
+it("catches a declared invariant on the deadlock retry (#762)", async () => {
+  // This model both deadlocks and breaks Safety: with one worker TLC reports the deadlock first on every run.
   const { root } = repository(base => deadlockingFault(base));
-  const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal, undefined, undefined,
-    { sessionFile: join(root, "session.jsonl") });
+  const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(check.faults[0]?.deadlockRetry).toBe("violated");
   expect(check.faults[0]?.verdict).toBe("caught");
-  expect(check.faults[0]?.capture?.status).toBe("captured");
-  const manifest = JSON.parse(readFileSync(check.faults[0]?.capture?.manifest ?? "", "utf8"));
-  expect(manifest.binding.command).toContain("-deadlock");
-  // This model both deadlocks and breaks Safety: with one worker TLC reports the deadlock first on every run.
-  const command: string[] = manifest.binding.command;
-  expect(command[command.indexOf("-workers") + 1]).toBe("1");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("a declared property broke: caught");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("a declared property broke: caught");
 }, 120_000);
 
 it("leaves a deadlock retry that errors as not checked, not caught or too weak (#762)", async () => {
@@ -423,21 +258,25 @@ it("leaves a deadlock retry that errors as not checked, not caught or too weak (
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(check.faults[0]).toMatchObject({ deadlockRetry: "malformed" });
   expect(check.faults[0]?.verdict).toBe("unrun");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("malformed: not checked");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("malformed: not checked");
 }, 120_000);
 
 it("leaves a stopped deadlock retry as not checked (#762)", async () => {
   // Keep every reachable state safe so a competing invariant violation cannot bypass the retry.
   const { root } = repository(base => deadlockingFault(base, "x <= 4"));
   const controller = new AbortController();
-  const ops = new GateOperations();
-  ops.subscribe(() => {
-    if (ops.operations().some(op => op.target.includes("-deadlock") && op.state === "running")) controller.abort();
-  });
+  // Stops verification as the deadlock retry starts.
+  const ops = new class extends Operations {
+    override start(spec: OperationSpec, planned?: string): string {
+      const id = super.start(spec, planned);
+      if (spec.target.includes("-deadlock")) controller.abort();
+      return id;
+    }
+  }();
   const check = await checkModel(root, "models/Deadlock.tla", [], controller.signal, ops);
   expect(check.faults[0]?.deadlockRetry).toBe("cancelled");
   expect(check.faults[0]?.verdict).toBe("unrun");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("cancelled: not checked");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("cancelled: not checked");
 }, 120_000);
 
 it("keeps a main-configuration deadlock a failure with its trace, never retrying it (#762)", async () => {
@@ -446,12 +285,12 @@ it("keeps a main-configuration deadlock a failure with its trace, never retrying
     files["models/Deadlock.cfg"] = files["models/Fault.cfg"] ?? "";
     return files;
   });
-  const ops = new GateOperations();
+  const ops = new Operations();
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal, ops);
   expect(check.run).toBe("deadlocked");
   expect(check.evidence.outcome).toBe("failed");
   expect(check.counterexample?.violation).toContain("Deadlock reached");
-  expect(modelFinding({ ...check, verdict: "send_back" })).toMatchObject({ label: "Model fails", failed: true });
+  expect(modelFinding({ ...check, verdict: "failed" })).toMatchObject({ label: "Model fails", failed: true });
   expect(ops.operations().some(op => op.target.includes("-deadlock"))).toBe(false);
 }, 120_000);
 
@@ -466,7 +305,7 @@ it("fails a main assumption but never credits it as catching a fault (#762)", as
   write(root, { "models/Deadlock.cfg": "INIT Init\nNEXT Next\nCONSTANT Locked = FALSE\n" });
   const main = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(main.run).toBe("assumption_failed");
-  expect(modelFinding({ ...main, verdict: "send_back" })).toMatchObject({ label: "Model fails", failed: true });
+  expect(modelFinding({ ...main, verdict: "failed" })).toMatchObject({ label: "Model fails", failed: true });
 }, 120_000);
 
 it.each(["configuration property", "Assert"])("catches a %s on the deadlock retry (#762)", async kind => {
@@ -484,5 +323,19 @@ it.each(["configuration property", "Assert"])("catches a %s on the deadlock retr
   const check = await checkModel(root, "models/Deadlock.tla", [], new AbortController().signal);
   expect(check.faults[0]?.deadlockRetry).toBe("violated");
   expect(check.faults[0]?.verdict).toBe("caught");
-  expect(modelFinding({ ...check, verdict: "proved" }).more.join("\n")).toContain("a declared property broke: caught");
+  expect(modelFinding({ ...check, verdict: "passed" }).more.join("\n")).toContain("a declared property broke: caught");
 }, 120_000);
+
+it("says in a Quint receipt that deadlock is not checked, and in a TLA+ receipt does not", async () => {
+  const { root } = repository(() => ({ "models/a.qnt": "module a {}\n", "models/a.tla": "---- MODULE a ----\n====\n" }));
+  const quint = await checkModel(root, "models/a.qnt", ["models/a.qnt"], new AbortController().signal);
+  const tla = await checkModel(root, "models/a.tla", ["models/a.tla"], new AbortController().signal);
+  expect(quint.evidence.limits).toContain("deadlock checking off");
+  expect(tla.evidence.limits).not.toContain("deadlock");
+});
+
+it("names the Quint version in the claim only when it is known", () => {
+  expect(modelChecker("quint", "0.25.1")).toBe("TLC, through Quint 0.25.1,");
+  expect(modelChecker("quint")).toBe("TLC, through Quint,");
+  expect(modelChecker("tla")).toContain("a TLC implementation");
+});

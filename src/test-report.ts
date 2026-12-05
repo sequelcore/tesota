@@ -19,13 +19,12 @@ export interface TestResults {
   readonly assertionFailures?: ReadonlySet<string>;
 }
 
-/** Reports a check may name, and how large one may be. */
-export const MAX_CHECK_REPORTS = 10;
+/** How large a report may be. */
 const reportLimit = 16 * 1024 * 1024;
 const pathLimit = 500;
 
 /**
- * A report path as the operator typed it, made relative with `/`; undefined
+ * A report path as the user typed it, made relative with `/`; undefined
  * when it is absolute, empty, leaves the checkout or reaches into `.git`.
  */
 export function normalizeReportPath(text: string): string | undefined {

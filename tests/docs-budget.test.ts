@@ -12,7 +12,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const BUDGETS: readonly (readonly [RegExp, number])[] = [
   [/^README\.md$/u, 500],
   [/^ROADMAP\.md$/u, 400],
-  [/^DESIGN\.md$/u, 1400],
   [/^docs\/README\.md$/u, 250],
   [/^docs\/get-started\//u, 450],
   [/^docs\/guides\//u, 700],
@@ -22,7 +21,7 @@ const BUDGETS: readonly (readonly [RegExp, number])[] = [
   [/^docs\/development\.md$/u, 1500],
 ];
 /** The receipt's format is a specification, read field by field rather than through. */
-const EXEMPT = new Set(["docs/receipt-v2.md", "docs/receipt-v3.md"]);
+const EXEMPT = new Set(["docs/receipt-v2.md", "docs/receipt-v3.md", "docs/receipt-v4.md"]);
 
 /** The words a reader reads in a Markdown page: no code, fenced or inline, HTML, link targets or table rules. */
 export function proseWords(markdown: string): number {
@@ -39,7 +38,7 @@ export function proseWords(markdown: string): number {
 function pages(): string[] {
   const docs = (folder: string): string[] => readdirSync(join(root, folder), { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? docs(join(folder, entry.name)) : entry.name.endsWith(".md") ? [join(folder, entry.name)] : []);
-  return ["README.md", "ROADMAP.md", "DESIGN.md", ...docs("docs")].map((path) => relative(root, join(root, path)).replaceAll("\\", "/"));
+  return ["README.md", "ROADMAP.md", ...docs("docs")].map((path) => relative(root, join(root, path)).replaceAll("\\", "/"));
 }
 
 it("counts the prose a reader reads, not code, HTML or link targets", () => {

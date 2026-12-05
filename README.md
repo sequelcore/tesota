@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-**A coding agent that checks its code, challenges its specs, and flags where they may miss your request.**
+**Verification for the coding agent you already use: a receipt for any diff that says what was proved, what was tested, and what nothing checked.**
 
 [![CI](https://github.com/sequelcore/tesota/actions/workflows/ci.yml/badge.svg)](https://github.com/sequelcore/tesota/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/sequelcore/tesota?include_prereleases&sort=semver)](https://github.com/sequelcore/tesota/releases)
@@ -13,23 +13,22 @@
 
 A coding agent says it's done, and the tests it wrote pass. That proves
 less than it seems: a test can pass without noticing the change, a
-contract can allow the wrong code, and nothing compares the work with what
-you asked.
+contract can allow the wrong code, and an agent can delete or loosen the
+check that caught it.
 
-Tesota doesn't take the agent's word. When the agent finishes, Tesota runs
-the checks, and a check that fails goes back to the agent with what failed.
-The work reaches you when the checks pass, or when nothing more can be
-checked, with a receipt that says which.
+Tesota checks the diff, whoever wrote it. It runs the checks that apply to
+the change and writes a receipt that keeps what passed apart from what
+nothing checked. It calls no model and holds no sign-ins: every verdict
+comes from a test, a proof or a model checker.
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/tesota-flow-light.svg">
-  <img alt="Your request goes to the agent, which works; Tesota checks the change; a failed check goes back to the agent; when the checks pass, or nothing more can be checked, the run ends with a receipt, and a model's review of your request reaches the receipt kept apart." src="docs/assets/tesota-flow-dark.svg" width="444">
-</picture>
+```sh
+tesota verify --base origin/main
+tesota verify --base "$(git merge-base origin/main HEAD)" --json
+```
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/tesota-turn-light.svg">
-  <img alt="A run in Tesota whose change misses the request: the request asks for 10 off orders over 100, the agent's change takes 10 off at 100 too, and the receipt shows the proof and tests passing and the new test catching the change, then, apart as a model's opinion, that the contract covers only part of the request because it takes 10 off at 100 too." src="docs/assets/tesota-turn-dark.svg">
-</picture>
+The first writes the receipt as Markdown for a pull request; the second
+as an in-toto Statement for CI. The exit code says whether the change
+verified, failed, left findings for a reviewer, or couldn't be verified.
 
 ## Install
 
@@ -43,29 +42,29 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/sequelcore/tesota/main/install.ps1 | iex
 ```
 
-Then, in your project, run `tesota` and type `/login`. You need Git, and
-[Dafny 4](https://dafny.org) to prove contracts. Tesota is in alpha;
-[Install](docs/get-started/install.md) has the details.
+You need Git, and [Dafny 4](https://dafny.org) to prove contracts. Tesota
+is in alpha; [Install](docs/get-started/install.md) has the details.
+
+To keep Claude Code from finishing while a check fails, add the plugin
+([Agents](docs/guides/agents.md)):
+
+```text
+/plugin install tesota --marketplace sequelcore/tesota
+```
 
 ## What it checks
 
 - **Tests:** your project's own commands, on the change, and whether a new
   test fails without it.
 - **Proofs:** TypeScript contracts proved with Dafny. A contract that still
-  proves after Tesota changes the code is too weak.
+  proves after small changes to the code is too weak.
 - **Design models:** TLA+ and Quint, checked with TLC when the change
   touches the code they cover.
+- **Weakened evidence:** a deleted test, an added `.skip` or a loosened
+  contract is flagged for you.
 
-A deleted test, an added `.skip` or a loosened contract is flagged for you.
-The receipt keeps a model's review of your request apart from the
-evidence, and never counts it as verified; `tesota receipt` prints it as
-Markdown for a pull request, and `--json` for CI.
 [How verification works](docs/concepts/verification.md) and
 [Receipts](docs/guides/receipts.md) explain the rest.
-
-Use the model you already pay for: any [pi-ai](https://github.com/earendil-works/pi)
-provider, a Claude plan through your own Claude Code, or a ChatGPT plan.
-See [Models](docs/guides/models.md).
 
 ## Documentation
 
@@ -77,11 +76,10 @@ See [Models](docs/guides/models.md).
 ## Credits
 
 Tesota proves contracts with [LemmaScript](https://github.com/midspiral/LemmaScript)
-and [Dafny](https://github.com/dafny-lang/dafny), checks design models with
-[TLC](https://github.com/tlaplus/tlaplus) and [Quint](https://github.com/informalsystems/quint),
-and adapts [ClaimCheck](https://github.com/metareflection/claimcheck)'s
-round-trip method. It runs on [pi-ai](https://github.com/earendil-works/pi),
-pi-tui and pi-mcp. [NOTICE](NOTICE) lists every credit and license.
+and [Dafny](https://github.com/dafny-lang/dafny), and checks design models
+with [tla-ts](https://github.com/aidenybai/tla-ts), [TLC](https://github.com/tlaplus/tlaplus)
+and [Quint](https://github.com/informalsystems/quint). [NOTICE](NOTICE)
+lists every credit and license.
 
 Named for *Olneya tesota*, the desert ironwood of the Sonoran Desert, whose
 wood sinks in water and under whose shelter other plants take root.

@@ -6,7 +6,7 @@ import { proveSource } from "./verification/lemmascript-verifier.js";
 import { equivalentMutant, mutantFinding } from "./verification/mutation-rule.js";
 
 /**
- * Proof-based mutation: for each contract the request added or changed and
+ * Proof-based mutation: for each contract the change added or changed and
  * that proved, small fixed changes to its function's body, each proved
  * again. A mutant that still proves is behavior the contract does not rule
  * out, so the contract is too weak to trust, unless Dafny proves that it
@@ -15,7 +15,7 @@ import { equivalentMutant, mutantFinding } from "./verification/mutation-rule.js
  * 2024) with the prover in place of tests; no model decides it.
  */
 
-export type MutationOperator = "result" | "comparison" | "constant" | "arithmetic" | "logical";
+type MutationOperator = "result" | "comparison" | "constant" | "arithmetic" | "logical";
 
 export interface Mutant {
   /** The line changed, 1-based. */
@@ -40,7 +40,7 @@ export interface MutationResult {
 }
 
 /** At most this many mutants per contract, each one Dafny run of seconds. */
-export const MUTANT_LIMIT = 8;
+const MUTANT_LIMIT = 8;
 
 const comparisons: Readonly<Record<string, string>> = { "<=": "<", ">=": ">", "<": "<=", ">": ">=", "===": "!==", "!==": "===" };
 

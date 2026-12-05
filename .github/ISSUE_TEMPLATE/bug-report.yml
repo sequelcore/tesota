@@ -41,21 +41,11 @@ body:
       placeholder: macOS 26, Ubuntu 24.04, Windows 11
     validations:
       required: true
-  - type: input
-    id: terminal
-    attributes:
-      label: Terminal
-      placeholder: Ghostty, WezTerm, Windows Terminal
-  - type: input
-    id: model
-    attributes:
-      label: Model
-      description: The model the session ran on, as `provider/model`, from `/model` or the footer.
   - type: textarea
     id: receipt
     attributes:
-      label: Receipt or session
+      label: Receipt
       description: |
-        If the bug is in a run, paste its receipt, or the relevant part of the session file.
+        If the bug is in a receipt, paste it, or the relevant part of `tesota verify --json`.
         Check it for private code and secrets first.
       render: text

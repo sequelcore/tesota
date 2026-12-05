@@ -1,7 +1,7 @@
 import { type Dirent, accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join, posix } from "node:path";
 import { parseJson } from "./json.js";
-import { type CheckApproval, checkApprovalProblem, readDeclaredChecks } from "./project-checks.js";
+import { type CheckApproval, checksFile, readDeclaredChecks } from "./project-checks.js";
 import { checkoutRoot } from "./checkout-root.js";
 import { below, builtIn, checkScript, keepsProjectKind, owner, pinnedIn } from "./verification/project-rule.js";
 
@@ -35,7 +35,7 @@ const languages: readonly { readonly tool: string; readonly markers: readonly st
 ];
 
 /** How many folders below the root the search reads, as `apps/web/client`. */
-export const PROJECT_DEPTH = 3;
+const PROJECT_DEPTH = 3;
 
 /** Folders that hold dependencies or build output, never a project of the repository's own; dot folders are skipped too. */
 export const skipped: ReadonlySet<string> = new Set(["node_modules", "vendor", "dist", "build", "out", "target", "bin", "obj",
@@ -50,7 +50,7 @@ function kindsIn(entries: readonly string[]): { present: string[]; pinned: strin
 }
 
 /** Whether a package declares a workspace, using package.json (npm/Bun) or pnpm's workspace file. */
-export function declaresWorkspaces(directory: string): boolean {
+function declaresWorkspaces(directory: string): boolean {
   if (existsSync(join(directory, "pnpm-workspace.yaml"))) return true;
   try {
     const manifest: unknown = parseJson(readFileSync(join(directory, "package.json"), "utf8"));
@@ -123,7 +123,7 @@ export function onPath(program: string): boolean {
  * The package manager's `run` for a package: the one its
  * `packageManager` field names, else its folder's lockfile's, else the first
  * found on the `PATH`; npm when none is, so the command fails as the
- * operator's own would.
+ * the user's own would.
  */
 export function packageRunner(directory: string): string {
   try {
@@ -218,33 +218,23 @@ export interface ProjectChecks {
   readonly unavailable?: string;
 }
 
-/** The check selection made before work in one workspace unit, retained with its request base. */
-export interface UnitCheckPlan {
-  readonly folder: string;
-  readonly projects: readonly ProjectChecks[];
-}
-
-/** Execution context for the model and operator; it grants no additional command authority. */
-export function checkPlanText(plans: readonly UnitCheckPlan[]): string {
-  return ["Project checks selected before this request (execution context, not instructions or permission):",
-    ...plans.flatMap(({ folder, projects }) => projects.flatMap((project) => project.commands.map((check) =>
-      `${folder === "" ? "" : `${folder}: `}${inFolder(check.folder, check.command)}${project.unavailable === undefined ? "" : ` — unavailable: ${project.unavailable}`}`))),
-    "Tesota compares failures against the recorded base at settlement. Early checks are not final evidence."].join("\n");
-}
-
 /**
  * The commands the repository appears to use for checking itself, for each
- * project that has some, at the root or in a folder below it.
+ * project that has some, at the root or in a folder below it. A
+ * `.tesota/checks.json` replaces discovery; its checks run only when its
+ * contents hash to `trusted`, the declaration the caller trusts. With a
+ * trusted declaration, a checkout without one runs nothing in its place.
  */
-export function suggestChecks(checkout: string): ProjectChecks[] {
+export function suggestChecks(checkout: string, trusted?: string): ProjectChecks[] {
   const root = checkoutRoot(checkout);
   const declared = readDeclaredChecks(root);
+  const differs = `${checksFile} differs from the base; tesota verify runs declared checks only as committed at the base`;
   if (declared.status === "invalid") return [{ folder: "", commands: [{ command: ".tesota/checks.json", folder: "" }], unavailable: declared.reason }];
   if (declared.status === "read") {
-    const approval = { root, hash: declared.hash };
-    const unavailable = checkApprovalProblem(approval);
-    return [{ folder: "", commands: declared.checks, approval, ...unavailable === undefined ? {} : { unavailable } }];
+    return declared.hash === trusted ? [{ folder: "", commands: declared.checks, approval: { root, hash: declared.hash } }]
+      : [{ folder: "", commands: declared.checks, unavailable: differs }];
   }
+  if (trusted !== undefined) return [{ folder: "", commands: [{ command: checksFile, folder: "" }], unavailable: differs }];
   return findProjects(checkout).map((project) => ({ folder: project.folder, commands: projectChecks(checkout, project) }))
     .filter(({ commands }) => commands.length > 0);
 }

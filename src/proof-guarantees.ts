@@ -1,24 +1,18 @@
-import type { ExtensionContext } from "./contract.js";
 import type { ts as TypeScript } from "ts-morph";
 import { noOperations, type OperationSink } from "./operations.js";
-import { type ClaimCheck, type Comparison, claimCheck, type JudgmentContext, type Restatement } from "./pi-claimcheck.js";
 import { type MutationResult, mutateContract } from "./proof-mutation.js";
 import { typescript } from "./typescript-source.js";
-import { reviewStatus } from "./verification/verdict-rule.js";
 import { type ProofInfo, sourceInfo } from "./verification/lemmascript-verifier.js";
 
 /**
- * How strong the contracts a request added or changed are, once they proved:
- * proof-based mutation shows what behavior each contract fails to rule out,
- * and ClaimCheck has a model compare each with the operator's request.
+ * How strong the contracts a change added or changed are, once they proved:
+ * proof-based mutation shows what behavior each contract fails to rule out.
  */
 
 /** A LemmaScript contract: its annotations and the function they govern. */
 export interface Contract {
   readonly path: string;
   readonly name: string;
-  /** The annotations above the declaration, its first line, then the annotations in its body. */
-  readonly text: string;
   /** The contract's first line, its declaration line, and the line where its function ends (all 1-based). */
   readonly line: number;
   readonly endLine: number;
@@ -62,7 +56,6 @@ async function annotated(path: string, source: string, inspected?: ProofInfo, si
   const selected = new Map(info.functions.map((fn) => [fn.name, fn]));
   const ts = typescript();
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const lines = source.split(/\r?\n/u);
   const lineOf = (position: number): number => file.getLineAndCharacterOfPosition(position).line + 1;
   const comments = (position: number): TypeScript.CommentRange[] => ts.getLeadingCommentRanges(source, position) ?? [];
   const leading = (position: number): { line: number; text: string }[] =>
@@ -92,7 +85,6 @@ async function annotated(path: string, source: string, inspected?: ProofInfo, si
     const skipped = [...leading(statement.pos), ...leading(fn.pos)].some(({ text }) => text === "//@ skip");
     return [{ skipped, extracted: actual !== undefined,
       contract: { path, name: name.text, line: Math.min(start.line, endLine), endLine, bodyEnd: lineOf(statement.getEnd()),
-        text: [...above.map(({ text }) => text), (lines[endLine - 1] ?? "").trim(), ...inside.map(({ text }) => text)].join("\n"),
         annotations, readsAbove, nameAt: name.getStart(file), body,
         parameters: fn.parameters.every(({ name: parameter }) => ts.isIdentifier(parameter))
           ? fn.parameters.map(({ name: parameter }) => parameter.getText(file)) : undefined } }];
@@ -125,7 +117,7 @@ export async function changedContracts(path: string, source: string, baseSource:
   return (await contracts(path, source, info, signal)).filter((item) => before.get(item.name) !== contractLines(item).join("\n"));
 }
 
-/** One contract the request added or changed, in a file that proved, with what mutation and ClaimCheck found. */
+/** One contract the change added or changed, in a file that proved, with what mutation found. */
 export interface ContractStrength {
   readonly path: string;
   readonly name: string;
@@ -134,68 +126,17 @@ export interface ContractStrength {
   readonly mutation: MutationResult;
  }
 
-/** A model's reading of one checked contract, separate from mechanical strength. */
-export interface ContractReview {
-  readonly folder: string;
-  readonly path: string;
-  readonly name: string;
-  readonly text: string;
-  readonly restatement?: Restatement;
-  readonly assessment?: Pick<Comparison, "verdict" | "explanation">;
-}
-
-export type ClaimCheckRun = Omit<ClaimCheck, "judgments" | "restatements">;
-
-export interface ContractComparison {
-  readonly scope: "eligible_changed_contracts";
-  readonly status: "completed" | "partial" | "not_run" | "disabled";
-  readonly reason?: string;
-  readonly contracts: readonly ContractReview[];
-  readonly runs: readonly ClaimCheckRun[];
-}
-
-/** Omit units with no eligible contracts; preserve every attempted unit and its explicit failure reason. */
-export function combineComparisons(comparisons: readonly ContractComparison[]): ContractComparison {
-  const eligible = comparisons.filter((comparison) => comparison.reason !== "no eligible changed contract");
-  const reasons = eligible.flatMap(({ reason }) => reason === undefined ? [] : [reason]);
-  return { scope: "eligible_changed_contracts", status: reviewStatus(eligible.length,
-    eligible.filter(({ status }) => status === "completed").length, eligible.filter(({ status }) => status === "partial").length,
-    eligible.filter(({ status }) => status === "disabled").length),
-  ...eligible.length === 0 ? { reason: "no eligible changed contract" } : reasons.length === 0 ? {} : { reason: reasons.join("; ") },
-  contracts: eligible.flatMap(({ contracts }) => contracts), runs: eligible.flatMap(({ runs }) => runs) };
-}
-
-/**
- * Mutation and ClaimCheck for each contract a proved file's content added or
- * changed against its base; `claimcheck` is absent when there is no such
- * contract. ClaimCheck runs while the mutants prove, restating with
- * `restateWith` when set (`claimCheck`).
- */
-export async function contractStrength(ctx: Pick<ExtensionContext, "model" | "modelRegistry">, requests: readonly string[],
+/** Mutation for each contract a proved file's content added or changed against its base. */
+export async function contractStrength(
   files: readonly { readonly path: string; readonly source: string; readonly baseSource: string | undefined; readonly proofInfo?: ProofInfo }[],
-  signal: AbortSignal, restateWith?: string, ops: OperationSink = noOperations, judging?: JudgmentContext): Promise<{ readonly contracts: readonly ContractStrength[]; readonly contractComparison: ContractComparison }> {
+  signal: AbortSignal, ops: OperationSink = noOperations): Promise<ContractStrength[]> {
   const items = (await Promise.all(files.map(async ({ path, source, baseSource, proofInfo }) =>
     (await changedContracts(path, source, baseSource, proofInfo, signal)).map((contract) => ({ contract, source }))))).flat();
-  if (items.length === 0) return { contracts: [], contractComparison: { scope: "eligible_changed_contracts", status: "not_run", reason: "no eligible changed contract", contracts: [], runs: [] } };
-  const mutate = async (): Promise<MutationResult[]> => {
-    const results: MutationResult[] = [];
-    for (const { contract, source } of items) {
-      results.push(await ops.run({ method: "mutation", unit: "", target: `${contract.path}#${contract.name}` },
-        () => mutateContract(contract, source, signal), () => "done"));
-    }
-    return results;
-  };
-  // Both publish as they start, so the operations show them running at once.
-  const [mutations, judged] = await Promise.all([mutate(), ops.run({ method: "claimcheck", unit: "",
-    target: items.map(({ contract }) => `${contract.path}#${contract.name}`).join(", ") },
-  () => claimCheck(ctx, requests, items.map(({ contract }) => contract), signal, restateWith, judging), () => "done")]);
-  const { restatements, judgments, ...run } = judged;
-  return {
-    contracts: items.map(({ contract }, index) => ({ path: contract.path, name: contract.name, lines: contractLines(contract),
-      mutation: mutations[index] ?? { rejected: 0, survived: [], inconclusive: 0, equivalent: 0 } })),
-    contractComparison: { scope: "eligible_changed_contracts", status: judged.status, ...judged.reason === undefined ? {} : { reason: judged.reason }, runs: [{ ...run, folder: judging?.folder ?? "" }],
-      contracts: items.map(({ contract }, index) => ({ folder: judging?.folder ?? "", path: contract.path, name: contract.name, text: contract.text,
-        ...restatements?.[index] === undefined ? {} : { restatement: restatements[index] },
-        ...judgments?.[index] === undefined ? {} : { assessment: judgments[index] } })) },
-  };
+  const mutations: MutationResult[] = [];
+  for (const { contract, source } of items) {
+    mutations.push(await ops.run({ method: "mutation", target: `${contract.path}#${contract.name}` },
+      () => mutateContract(contract, source, signal), () => "done"));
+  }
+  return items.map(({ contract }, index) => ({ path: contract.path, name: contract.name, lines: contractLines(contract),
+    mutation: mutations[index] ?? { rejected: 0, survived: [], inconclusive: 0, equivalent: 0 } }));
 }

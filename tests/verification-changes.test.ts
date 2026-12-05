@@ -1,10 +1,17 @@
 import { expect, it } from "vitest";
 import { type RemovedLine, changedLines } from "../src/diff-lines.js";
-import { bodilessLemmas, commentLines, type FileChange, provedOnTrust, weakenedEvidence, withGrammarComments }
+import { bodilessLemmas, commentLines, type FileChange, weakenedEvidence, withGrammarComments }
   from "../src/verification-changes.js";
 import { addsItems, assertionChange, removalCounts, testWeakens, type Token, type TokenKind }
   from "../src/verification/test-weakening-rule.js";
 import { weakens } from "../src/verification/weakening-rule.js";
+
+/** What whole files take on trust or leave out of their proofs, read as if every line were added to a base that had everything. */
+async function onTrust(files: readonly { readonly path: string; readonly content: string; readonly generated?: string }[]) {
+  return (await weakenedEvidence(files.map(({ path, content, generated }) => ({ path, status: "modified" as const, removed: [], content, generated,
+    added: content.split(/\r?\n/u).map((text, k) => ({ number: k + 1, text })) }))))
+    .filter((change) => change.kind === "added_assume" || change.kind === "added_skip");
+}
 
 const numbered = (...lines: string[]): RemovedLine[] => lines.map((text, k) => ({ number: k + 1, base: k + 1, text }));
 
@@ -115,17 +122,17 @@ it("does not flag removed test lines whose replacements only gain arguments, pro
   const compaction = hunk("packages/core/tests/compaction.test.ts", [
     " function scripted(responses: FauxResponseStep[], overrides: Partial<SummaryRequest> = {}) {",
     "   const models = createModels();",
-    "   const request: SummaryRequest = {",
+    "   const input: SummaryRequest = {",
     "-    models, model: faux.getModel(), previous: undefined, messages: [],",
     "+    cwd: process.cwd(), models, model: faux.getModel(), previous: undefined, messages: [],",
     "     files: { read: [], changed: [] }, signal: new AbortController().signal, ...overrides,",
     "   };",
-    "   return { faux, request };",
+    "   return { faux, input };",
     " }",
     " ",
     " test(\"the model receives the fixed contract and a single text transcript with bounded tool results\", async () => {",
     "   const signal = new AbortController().signal;",
-    "   const { faux, request } = scripted([(context, options) => {",
+    "   const { faux, input } = scripted([(context, options) => {",
     "     expect(options?.signal).toBe(signal);",
     "+    expect(options?.metadata).toEqual({ cwd: \"session-worktree\" });",
     "     expect(context.messages).toHaveLength(2);",
@@ -134,7 +141,7 @@ it("does not flag removed test lines whose replacements only gain arguments, pro
     "+  }], { cwd: \"session-worktree\", signal, messages: [",
     "     { role: \"system\", content: \"Earlier instructions\", timestamp: 0 },",
     "   ] });",
-    "   expect(await summarize(request)).toMatchObject({ summary: \"compact summary\" });",
+    "   expect(await summarize(input)).toMatchObject({ summary: \"compact summary\" });",
     " });",
   ]);
   expect([shell, claudeCode, compaction].map(({ removed }) => removed.length)).toEqual([2, 1, 2]);
@@ -573,14 +580,14 @@ it("lists what a whole proof takes on trust or leaves out, and not the lines Lem
     "//@ requires n >= 0", "export function f(n: number): number {", "  //@ assume n < 10", "  return helper(n);", "}", "",
     "//@ skip", "export function g(): number { return 0; }", ""].join("\n");
   const generated = generatedProgram.join("\n");
-  expect((await provedOnTrust([{ path: "src/rule.ts", content: source },
+  expect((await onTrust([{ path: "src/rule.ts", content: source },
     { path: "src/rule.dfy", content: `${generated}\nlemma Given()\n  ensures false\n`, generated }]))).toEqual([
     { path: "src/rule.ts", kind: "added_assume", annotation: "//@ extern", function: "helper" },
     { path: "src/rule.ts", kind: "added_assume", annotation: "//@ assume n < 10" },
     { path: "src/rule.ts", kind: "added_skip", annotation: "//@ skip", function: "g" },
     { path: "src/rule.dfy", kind: "added_assume", annotation: "lemma Given without a body" },
   ]);
-  expect((await provedOnTrust([{ path: "src/plain.ts", content: "//@ requires n >= 0\nexport function f(n: number): number { return n; }\n" }])))
+  expect((await onTrust([{ path: "src/plain.ts", content: "//@ requires n >= 0\nexport function f(n: number): number { return n; }\n" }])))
     .toEqual([]);
 });
 
@@ -596,7 +603,7 @@ it("flags a //@ verify that leaves out a function the base proved, and lists eve
   // Already left out at the base, or a file the base lacked: nothing the base proved is lost.
   expect((await weakenedEvidence([change(`//@ verify\n${good}\n${wrong.replace("> 100", "> 99")}`)]))).toEqual([]);
   expect((await weakenedEvidence([change(undefined, "added")]))).toEqual([]);
-  expect((await provedOnTrust([{ path: "src/rule.ts", content: selecting }]))).toEqual([leftOut]);
+  expect((await onTrust([{ path: "src/rule.ts", content: selecting }]))).toEqual([leftOut]);
 });
 
 it("flags a requires added to a function the base had, or one it cannot place, and not one on a new function", async () => {
@@ -658,4 +665,13 @@ it("does not take a docstring for a comment", async () => {
   const change = await withGrammarComments({ path: "src/price.py", status: "modified", removed: [],
     added: [{ number: 2, text: "    \"\"\"The total, in cents.\"\"\"" }], content, baseContent: "def total():\n    return 1\n" });
   expect(change.added.map((line) => commentLines(change).added(line))).toEqual([false]);
+});
+
+it("flags an edited or deleted declaration of the checks a project declared at its base, not a new one", async () => {
+  const declared = (status: FileChange["status"]): FileChange => ({ ...edit(".tesota/checks.json", ["{}"]), status });
+  for (const status of ["modified", "deleted"] as const) {
+    expect(await weakenedEvidence([declared(status)])).toEqual([
+      { path: ".tesota/checks.json", kind: "changed_check_script", script: ".tesota/checks.json" }]);
+  }
+  expect(await weakenedEvidence([declared("added"), edit("web/.tesota/checks.json", ["{}"])])).toEqual([]);
 });

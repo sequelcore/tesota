@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandFinding, type ModelResult, modelFinding, noEvidence, proofFinding, type Receipt, receiptDetailLines, receiptFindings, receiptStanding, receiptSummary,
+import { commandFinding, type ModelResult, modelFinding, proofFinding, type Receipt, receiptDetailLines, receiptFindings, receiptStanding, receiptSummary,
   receiptTone, renderReceipt } from "../src/receipt.js";
 import type { Evidence } from "../src/evidence.js";
 import { modelOutcome } from "../src/verification/model-rule.js";
@@ -9,15 +9,15 @@ import { emptyReceipt } from "./receipts.js";
 
 const ran = (outcome: Evidence["outcome"]): Evidence => ({ verifier: "command", claim: "the tests pass", limits: "", outcome,
   output: "", durationMs: 1, files: [], contentHash: "" });
-const passing = { command: "npm test", verdict: "proved" as const, evidence: ran("passed") };
-const failing = { command: "npm test", verdict: "send_back" as const, evidence: ran("failed") };
-const proof = { path: "src/add.ts", verdict: "proved" as const,
+const passing = { command: "npm test", verdict: "passed" as const, evidence: ran("passed") };
+const failing = { command: "npm test", verdict: "failed" as const, evidence: ran("failed") };
+const proof = { path: "src/add.ts", verdict: "passed" as const,
   evidence: { ...ran("passed"), verifier: "lemmascript" as const, claim: "src/add.ts satisfies its contracts" } as Evidence };
 const noticing = { path: "tests/add.test.ts", provenance: "added" as const, sensitivity: "fails_then_passes" as const,
   reason: "it fails on the base and passes with the change", sources: ["src/add.ts"], sourceEvidence: ran("passed") };
 const blob = (path: string): { path: string; blob: string } => ({ path, blob: "0".repeat(40) });
 
-/** A run that changed `src/add.ts` and added its test, which ran, passed and failed on the base. */
+/** A change to `src/add.ts` and added its test, which ran, passed and failed on the base. */
 const tested: Receipt = { ...emptyReceipt, changed: [blob("src/add.ts"), blob("tests/add.test.ts")],
     codeEvidence: { ...emptyReceipt.codeEvidence, tests: [passing], exercises: [noticing], unverified: ["src/add.ts"] }
 };
@@ -27,7 +27,7 @@ describe("the receipt's standing (#668)", () => {
     expect(receiptStanding({ ...emptyReceipt, changed: [blob("src/add.ts")],
         codeEvidence: { ...emptyReceipt.codeEvidence, proofs: [proof] }
     })).toBe("verified");
-    // Tested and exercised: its unit's only unproved file, every command passed, every test noticed the change.
+    // Tested and exercised: its only unproved file, every command passed, every test noticed the change.
     expect(receiptStanding(tested)).toBe("verified");
   });
 
@@ -87,24 +87,23 @@ describe("the receipt's standing (#668)", () => {
     })).toBe("unchanged");
   });
 
-  it("is failed when a check failed, and incomplete when something needs a decision or the run stopped", () => {
+  it("is failed when a check failed, and incomplete when something needs a decision or verification stopped", () => {
     expect(receiptStanding({ ...tested,
         codeEvidence: { ...tested.codeEvidence, tests: [failing] }
     })).toBe("failed");
     expect(receiptStanding({ ...tested,
         codeEvidence: { ...tested.codeEvidence, exercises: [{ ...noticing, sensitivity: "passes_on_base" }] }
     })).toBe("incomplete");
-    expect(receiptStanding({ ...tested, stopped: "the operator stopped the run" })).toBe("incomplete");
-    expect(receiptStanding({ ...tested, unresolvedQuestion: "Which behavior?" })).toBe("incomplete");
+    expect(receiptStanding({ ...tested, stopped: "verification was stopped before it finished" })).toBe("incomplete");
   });
 
   // A check that couldn't run, or whose evidence is stale, is a gap: `failed` means a check ran and showed the change wrong.
   const stale = (evidence: Evidence): Evidence => ({ ...evidence, outcome: "not_started", invalidated: "content_changed" });
-  const noDafny = { ...proof, verdict: "operator" as const,
+  const noDafny = { ...proof, verdict: "not_run" as const,
     evidence: { ...proof.evidence, outcome: "not_started" as const, output: "Dafny could not start: dafny is not installed" } };
-  const timedOut = { ...passing, verdict: "operator" as const, evidence: ran("timed_out") };
-  const staleTest = { ...passing, verdict: "operator" as const, evidence: stale(passing.evidence) };
-  const staleProof = { ...proof, verdict: "operator" as const, evidence: stale(proof.evidence) };
+  const timedOut = { ...passing, verdict: "not_run" as const, evidence: ran("timed_out") };
+  const staleTest = { ...passing, verdict: "not_run" as const, evidence: stale(passing.evidence) };
+  const staleProof = { ...proof, verdict: "not_run" as const, evidence: stale(proof.evidence) };
   // Its evidence's outcome is the one the real check records for this run and these faults (`modelOutcome`).
   const model = (verdict: ModelResult["verdict"], run: ModelResult["run"], faults: ModelResult["faults"] = []): ModelResult => ({
     path: "models/Add.tla", language: "tla",
@@ -146,21 +145,8 @@ describe("the receipt's standing (#668)", () => {
     })).toBe("incomplete");
     // A model TLC could not run.
     expect(receiptStanding({ ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, models: [model("operator", "timed_out")] }
+        codeEvidence: { ...provedAdd.codeEvidence, models: [model("not_run", "timed_out")] }
     })).toBe("incomplete");
-    // Nor while a decision is pending, as an unresolved question is.
-    for (const receipt of [{ ...tested,
-        codeEvidence: { ...tested.codeEvidence, proofs: [noDafny] }
-    }, { ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, tests: [timedOut] }
-    }, { ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, tests: [staleTest] }
-    },
-      { ...provedAdd,
-          codeEvidence: { ...provedAdd.codeEvidence, models: [model("operator", "not_started")] }
-    }]) {
-      expect(receiptStanding({ ...receipt, unresolvedQuestion: "Which behavior?" })).toBe("incomplete");
-    }
   });
 
   it("is failed when a test fails, a proof does not hold, or a model breaks a rule", () => {
@@ -168,48 +154,45 @@ describe("the receipt's standing (#668)", () => {
         codeEvidence: { ...provedAdd.codeEvidence, tests: [failing] }
     })).toBe("failed");
     expect(receiptStanding({ ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, tests: [passing], proofs: [{ ...proof, verdict: "send_back", evidence: ran("failed") }] }
+        codeEvidence: { ...unprovedAdd.codeEvidence, tests: [passing], proofs: [{ ...proof, verdict: "failed", evidence: ran("failed") }] }
     }))
       .toBe("failed");
     expect(receiptStanding({ ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, proofs: [proof, { ...proof, path: "src/sub.ts", verdict: "no_progress", evidence: ran("failed") }] }
+        codeEvidence: { ...provedAdd.codeEvidence, proofs: [proof, { ...proof, path: "src/sub.ts", verdict: "failed", evidence: ran("failed") }] }
     }))
       .toBe("failed");
     expect(receiptStanding({ ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, models: [model("send_back", "violated")] }
+        codeEvidence: { ...provedAdd.codeEvidence, models: [model("failed", "violated")] }
     })).toBe("failed");
   });
 
   const fault = (verdict: ModelResult["faults"][number]["verdict"]): ModelResult["faults"][number] =>
     ({ path: "models/Fault.cfg", description: "lock removed", verdict, output: "", durationMs: 1 });
   // A header Tesota refused before TLC started: no invariant to check, so nothing ran.
-  const refused: ModelResult = { ...model("no_progress", "malformed"), problems: ["its tesota-model header names no invariant"],
+  const refused: ModelResult = { ...model("failed", "malformed"), problems: ["its tesota-model header names no invariant"],
     header: { covers: [{ path: "src/add.ts", names: [] }], invariants: [], atomic: [], omits: [], faults: [] } };
 
   it("is failed for a model only on an observed violation or a planted fault it didn't catch", () => {
     expect(receiptStanding({ ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, models: [model("send_back", "violated")] }
+        codeEvidence: { ...provedAdd.codeEvidence, models: [model("failed", "violated")] }
     })).toBe("failed");
     expect(receiptStanding({ ...provedAdd,
-        codeEvidence: { ...provedAdd.codeEvidence, models: [model("no_progress", "passed", [fault("caught"), fault("passes")])] }
+        codeEvidence: { ...provedAdd.codeEvidence, models: [model("failed", "passed", [fault("caught"), fault("passes")])] }
     })).toBe("failed");
     // Models that could not be checked or checked nothing: a gap whichever verdict the gate gave them.
-    for (const unchecked of [refused, model("send_back", "malformed"), model("no_progress", "malformed"), model("send_back", "vacuous"),
-      model("send_back", "passed"), model("send_back", "passed", [fault("broken")]), model("operator", "cancelled")]) {
+    for (const unchecked of [refused, model("failed", "malformed"), model("failed", "malformed"), model("failed", "vacuous"),
+      model("failed", "passed"), model("failed", "passed", [fault("broken")]), model("not_run", "cancelled")]) {
       expect(receiptStanding({ ...provedAdd,
           codeEvidence: { ...provedAdd.codeEvidence, models: [unchecked] }
     }), `${unchecked.run} ${unchecked.verdict}`).toBe("incomplete");
       expect(receiptStanding({ ...unprovedAdd,
           codeEvidence: { ...unprovedAdd.codeEvidence, models: [unchecked] }
     }), `${unchecked.run} ${unchecked.verdict}`).toBe("unverified");
-      expect(receiptStanding({ ...provedAdd, unresolvedQuestion: "Which behavior?",
-          codeEvidence: { ...provedAdd.codeEvidence, models: [unchecked] }
-    })).toBe("incomplete");
       expect(modelFinding(unchecked), `${unchecked.run} ${unchecked.verdict}`).toMatchObject({ standing: "gap" });
       expect(modelFinding(unchecked).failed).toBeUndefined();
     }
     // A proof Dafny verified nothing of, as a contract attached to no function, checked nothing: a gap like a model with no state.
-    const vacuous = { ...proof, verdict: "send_back" as const, evidence: { ...proof.evidence, outcome: "vacuous" as const } };
+    const vacuous = { ...proof, verdict: "failed" as const, evidence: { ...proof.evidence, outcome: "vacuous" as const } };
     expect(receiptStanding({ ...unprovedAdd,
         codeEvidence: { ...unprovedAdd.codeEvidence, proofs: [vacuous] }
     })).toBe("unverified");
@@ -217,53 +200,15 @@ describe("the receipt's standing (#668)", () => {
         codeEvidence: { ...tested.codeEvidence, proofs: [vacuous] }
     })).toBe("incomplete");
     expect(proofFinding(vacuous)).toMatchObject({ standing: "gap", label: "Proof proved nothing" });
-    expect(modelFinding(model("no_progress", "passed", [fault("passes")]))).toMatchObject({ standing: "decide", failed: true });
+    expect(modelFinding(model("failed", "passed", [fault("passes")]))).toMatchObject({ standing: "decide", failed: true });
     expect(receiptSummary({ ...provedAdd,
         codeEvidence: { ...provedAdd.codeEvidence, models: [refused] }
     }).methods.find(({ method }) => method === "Models")?.glyph).toBe("○");
   });
 
-  it("says a check that went back and still couldn't be checked was not checked again, never that it failed again", () => {
-    const repeated = "repeating a failure already sent back";
-    const still = "still could not be checked after being sent back";
-    const vacuousAgain = { ...proof, verdict: "no_progress" as const, evidence: { ...proof.evidence, outcome: "vacuous" as const } };
-    const failingAgain = { ...proof, verdict: "no_progress" as const, evidence: { ...proof.evidence, outcome: "failed" as const } };
-    for (const unchecked of [{ ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, models: [{ ...refused, verdict: "no_progress" as const }] }
-    },
-      { ...unprovedAdd,
-          codeEvidence: { ...unprovedAdd.codeEvidence, models: [model("no_progress", "passed", [fault("broken")])] }
-    }, { ...unprovedAdd,
-          codeEvidence: { ...unprovedAdd.codeEvidence, proofs: [vacuousAgain] }
-    }]) {
-      const text = renderReceipt(unchecked);
-      expect(text).not.toContain(repeated);
-      expect(text).toContain(still);
-    }
-    // The concrete reason stays.
-    expect(renderReceipt({ ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, models: [{ ...refused, verdict: "no_progress" as const }] }
-    })).toContain("names no invariant");
-    expect(renderReceipt({ ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, proofs: [vacuousAgain] }
-    })).toContain(`Dafny verified nothing, ${still}`);
-    // A check that ran and failed again keeps saying so.
-    // A violation TLC reported without a trace it could parse, as in a deadlock: it ran and failed.
-    const { counterexample: _trace, ...untraced } = model("no_progress", "violated");
-    for (const failedAgain of [{ ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, proofs: [failingAgain] }
-    }, { ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, models: [untraced] }
-    }] satisfies Receipt[]) {
-      expect(renderReceipt(failedAgain)).toContain(repeated);
-    }
-    expect(renderReceipt({ ...unprovedAdd,
-        codeEvidence: { ...unprovedAdd.codeEvidence, models: [model("no_progress", "passed", [fault("passes")])] }
-    })).toContain("after they went back");
-  });
   it("colours a check that could not run as a gap, and one that failed red", () => {
     for (const finding of [proofFinding(noDafny), proofFinding(staleProof), commandFinding(timedOut), commandFinding(staleTest),
-      modelFinding(model("operator", "timed_out"))]) {
+      modelFinding(model("not_run", "timed_out"))]) {
       expect(finding).toMatchObject({ standing: "gap" });
       expect(finding.failed).toBeUndefined();
     }
@@ -273,8 +218,8 @@ describe("the receipt's standing (#668)", () => {
     expect(receiptSummary({ ...provedAdd,
         codeEvidence: { ...provedAdd.codeEvidence, tests: [timedOut] }
     }).counts).not.toContain("failed check");
-    for (const finding of [proofFinding({ ...proof, verdict: "send_back", evidence: ran("failed") }), commandFinding(failing),
-      modelFinding(model("send_back", "violated"))]) {
+    for (const finding of [proofFinding({ ...proof, verdict: "failed", evidence: ran("failed") }), commandFinding(failing),
+      modelFinding(model("failed", "violated"))]) {
       expect(finding).toMatchObject({ standing: "decide", failed: true });
     }
     expect(receiptTone(receiptFindings({ ...provedAdd,
@@ -302,21 +247,6 @@ describe("the receipt's standing (#668)", () => {
     expect(summary.tone).toBe("warning");
     expect(summary.limits).toContainEqual(expect.objectContaining({ items: ["src/add.ts"] }));
   });
-
-  it("reads each unit of a folder of repositories on its own", () => {
-    const known = { status: "known", head: null } as const;
-    const unit = { ...noEvidence, repository: true, base: null, startState: known, endState: known };
-    const { changed } = tested;
-    const { tests, exercises, unverified } = tested.codeEvidence;
-    const units = { ...emptyReceipt, repository: false, units: [{ ...unit, folder: "app", changed,
-        codeEvidence: { ...unit.codeEvidence, tests, exercises, unverified }
-    }] };
-    expect(receiptStanding(units)).toBe("verified");
-    // The other unit's file is unproved and has no test of its own: app's test says nothing of it.
-    expect(receiptStanding({ ...units, units: [...units.units, { ...unit, folder: "web", changed: [blob("page.ts")],
-        codeEvidence: { ...unit.codeEvidence, unverified: ["page.ts"] }
-    }] })).toBe("incomplete");
-  });
 });
 
 describe("what a proof covers (alpha.4)", () => {
@@ -334,9 +264,47 @@ describe("what a proof covers (alpha.4)", () => {
 
   it("says nothing of a proof's scope under one that did not hold, did not run or is stale", () => {
     const receipt: Receipt = { ...emptyReceipt, changed: [blob("src/add.ts")],
-        codeEvidence: { ...emptyReceipt.codeEvidence, unverified: ["src/add.ts"], proofs: [{ ...proof, verdict: "send_back", evidence: ran("failed") }, { ...proof, path: "src/sub.ts", verdict: "operator",
+        codeEvidence: { ...emptyReceipt.codeEvidence, unverified: ["src/add.ts"], proofs: [{ ...proof, verdict: "failed", evidence: ran("failed") }, { ...proof, path: "src/sub.ts", verdict: "not_run",
                     evidence: { ...proof.evidence, outcome: "not_started", invalidated: "content_changed" } }] }
     };
     expect(renderReceipt(receipt)).not.toContain("Proved in LemmaScript's model");
   });
+});
+
+it("names the proof files verification regenerated, for the change to commit them", () => {
+  const regenerated = { ...proof, evidence: { ...proof.evidence, regenerated: ["src/add.dfy", "src/add.dfy.gen"] } };
+  const receipt: Receipt = { ...emptyReceipt, changed: [blob("src/add.ts")], codeEvidence: { ...emptyReceipt.codeEvidence, proofs: [regenerated] } };
+  expect(renderReceipt(receipt)).toContain(
+    "                regenerated src/add.dfy, src/add.dfy.gen: Tesota rewrote them to match the source; commit them with the change");
+  expect(renderReceipt({ ...receipt, codeEvidence: { ...receipt.codeEvidence, proofs: [proof] } })).not.toContain("regenerated");
+});
+
+describe("a command that failed, then passed run again alone", () => {
+  const unstable = { command: "npm test", verdict: "unstable" as const, failingTests: ["add > rounds"],
+    evidence: { ...ran("unstable"), output: "\u001b[31mFAIL add > rounds\u001b[39m\nexpected 3, got 2\n\n" },
+    rerun: { outcome: "passed" as const, output: "1 pass" } };
+  const receipt: Receipt = { ...tested, codeEvidence: { ...tested.codeEvidence, tests: [unstable] } };
+
+  it("is neither a pass nor a failure: the receipt is incomplete, with a decision for the reviewer", () => {
+    expect(receiptStanding(receipt)).toBe("incomplete");
+    expect(commandFinding(unstable)).toMatchObject({ standing: "decide", label: "Tests unstable",
+      detail: "it failed, then passed run again alone; failed the first time: add > rounds" });
+    expect(commandFinding(unstable).failed).toBeUndefined();
+  });
+
+  it("shows the first run's output, its color codes removed, under the command", () => {
+    const lines = receiptDetailLines(receipt);
+    const at = lines.indexOf("  unstable      npm test: it failed, then passed run again alone; failed the first time: add > rounds");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(lines.slice(at + 1, at + 3)).toEqual(["                | FAIL add > rounds", "                | expected 3, got 2"]);
+  });
+});
+
+it("shows the last lines of a failed command's output, each bounded", () => {
+  const long = Array.from({ length: 30 }, (_, k) => `line ${k + 1}`).join("\n") + `\n${"x".repeat(300)}`;
+  const lines = receiptDetailLines({ ...tested, codeEvidence: { ...tested.codeEvidence, tests: [{ ...failing, evidence: { ...ran("failed"), output: long } }] } });
+  const tail = lines.filter((line) => line.startsWith("                | "));
+  expect(tail).toHaveLength(20);
+  expect(tail[0]).toBe("                | line 12");
+  expect(tail.at(-1)).toBe(`                | ${"x".repeat(199)}…`);
 });

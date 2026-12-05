@@ -1,25 +1,8 @@
-import { resolve } from "node:path";
+import { lstat } from "node:fs/promises";
+import { join } from "node:path";
 import { runProcess } from "./process.js";
 
 const outputLimit = 16 * 1024 * 1024;
-
-/** The Git directory of each folder in no repository that Tesota snapshots (`takeSnapshot`), by the folder's absolute path. */
-const snapshots = new Map<string, string>();
-
-/** Run Git in the folder at `root` against `gitDir`, Tesota's snapshot of it, from now on. */
-export function useSnapshotGit(root: string, gitDir: string): void {
-  snapshots.set(resolve(root), gitDir);
-}
-
-/**
- * The environment Git runs with in `root`: a snapshot's Git directory, with
- * the folder as its work tree, for a folder Tesota snapshots; otherwise the
- * process's own, so a repository and a worktree find their Git as usual.
- */
-export function gitEnvironment(root: string): NodeJS.ProcessEnv | undefined {
-  const gitDir = snapshots.get(resolve(root));
-  return gitDir === undefined ? undefined : { ...process.env, GIT_DIR: gitDir, GIT_WORK_TREE: resolve(root) };
-}
 
 /** The Git runs given each signal that have not ended yet, for `gitStopped`. */
 const running = new WeakMap<AbortSignal, Set<Promise<unknown>>>();
@@ -38,14 +21,13 @@ export async function gitOutput(root: string, args: readonly string[], input?: s
   const full = new AbortController();
   const chunks: Buffer[] = [];
   let size = 0;
-  const env = gitEnvironment(root);
   const run = runProcess("git", args, root, signal === undefined ? full.signal : AbortSignal.any([signal, full.signal]), undefined, undefined, {
     onStdout: (chunk) => {
       size += chunk.length;
       if (size <= outputLimit) chunks.push(chunk);
       else full.abort();
     },
-    ...input === undefined ? {} : { input }, ...env === undefined ? {} : { env } });
+    ...input === undefined ? {} : { input } });
   const runs = signal === undefined ? undefined : running.get(signal) ?? new Set();
   if (signal !== undefined && runs !== undefined) running.set(signal, runs.add(run));
   try {
@@ -69,4 +51,26 @@ export async function git(root: string, args: readonly string[], input?: string,
 export async function headCommit(root: string): Promise<string | null> {
   const commit = (await git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]))?.trim();
   return commit === undefined || commit === "" ? null : commit;
+}
+
+/** Blob IDs without writing objects, refs or the index. Git's quoted stdin paths preserve spaces, newlines and non-ASCII names. */
+export async function pathBlobs(root: string, paths: readonly string[], prefix: string,
+  signal?: AbortSignal): Promise<Map<string, string | null> | undefined> {
+  const blobs = new Map<string, string | null>();
+  const present: string[] = [];
+  for (const path of paths) {
+    try { await lstat(join(root, path)); present.push(path); }
+    catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") return undefined;
+      blobs.set(path, null);
+    }
+  }
+  if (present.length === 0) return blobs;
+  const quoted = present.map((path) => `"${[...prefix + path].map((char) => char === '"' || char === "\\" ? `\${char}`
+    : char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? `\${char.charCodeAt(0).toString(8).padStart(3, "0")}` : char).join("")}"`);
+  const output = await git(root, ["hash-object", "--stdin-paths"], quoted.join("\n") + "\n", signal);
+  const ids = output?.trim().split(/\r?\n/u);
+  if (ids?.length !== present.length) return undefined;
+  for (const [k, path] of present.entries()) blobs.set(path, ids[k] ?? null);
+  return blobs;
 }

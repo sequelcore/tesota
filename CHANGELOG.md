@@ -5,6 +5,91 @@ Each release of Tesota, newest first. The format follows
 the first stable release are prereleases. Numbers in parentheses are pull
 requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota).
 
+## [0.1.0-alpha.11] - 2026-12-05
+
+Tesota is now a verification tool for the coding agents you already use,
+not a coding agent. `tesota verify` is its one command; nothing migrates
+from 0.1.0-alpha.10.
+
+### Added
+
+- `tesota verify --base <rev>` verifies the checkout as it stands against a
+  commit and writes the receipt as Markdown, or as an in-toto Statement
+  with `--json`. Exit codes: 0 verified, 1 a check failed, 2 usage error,
+  3 could not verify, 4 findings for a reviewer, 130 stopped (#856, #857).
+
+### Changed
+
+- Declared checks in `.tesota/checks.json` run only as the base commits
+  them; a change that edits or deletes the declaration leaves a named gap
+  and runs nothing in its place (#856, #860).
+- Receipts name the base commit and the change, and say that Tesota calls
+  no model, instead of describing an agent's request and run (#861).
+- The receipt is version 4, specified in `docs/receipt-v4.md`, and its
+  Statement `predicateType` names that page. `engine` is now `tesotaVersion`
+  and holds the release's version (#858). `checksAtStart` is
+  `selectedChecks` and records the checks verification selected. `base` is
+  always a commit, and a receipt that could not read what differs from it
+  states why in `reason`, which replaces `repository`. A check that fails,
+  could not run or fails as the base does reads `failed`, `not_run` or
+  `preexisting`, and a pass reads `passed`. The Statement carries no
+  `providers`. The Markdown receipt drops the request and attribution
+  wording. Nothing reads receipts of versions 2 and 3.
+- `--json` writes the Statement for every receipt, with the standing in
+  `predicate.custom.standing`; an incomplete or unverified receipt is
+  `COMPLETED`, not withheld. Exit 3 now means only that no receipt was
+  written, and exit 4 that verification finished with findings for a
+  reviewer.
+- A proof's evidence names the `.dfy` and `.dfy.gen` files verification
+  wrote or rewrote (`regenerated`), and the receipt says to commit them.
+  CI fails when a committed proof file is out of date (#838).
+- A Claude Code plugin keeps the agent from finishing a turn while
+  `tesota verify` finds a failing check, at most 3 times in a row, through
+  `tesota hook claude-code <session-start|stop>`. The rule is proved
+  (`stop-rule.ts`) and the loop is model-checked (`models/StopHook.tla`).
+- The Claude Code plugin includes a `formal-verification` skill: writing
+  LemmaScript contracts from the request, design models Tesota checks,
+  and a report of what each proof covers.
+- A GitHub Action, `action.yml`, verifies a pull request or merge queue
+  entry and puts the receipt in the job summary. It fails the step when a
+  check failed or nothing could be verified, and, with `strict`, when a
+  project command was unstable. `tesota verify --statement <file>` writes
+  the Statement to a file beside the Markdown receipt.
+- A project command that fails runs once more, alone. If it then passes,
+  it is `unstable`, a new outcome and verdict: neither a pass nor a
+  failure, so the receipt is incomplete and asks the reviewer to decide.
+  `rerun` keeps the second run. The receipt shows the last 20 lines of
+  every failed or unstable command's output.
+- The Statement's predicate names `processType` `code-verification`, which
+  the agentic process evidence proposal requires. It leaves out the
+  proposal's `providers`, because Tesota runs no agent.
+- The documentation describes `tesota verify` (#859).
+- Proofs run with LemmaScript 0.6.18 and models with tla-ts 0.0.11, up
+  from 0.6.5 and 0.0.8-dev.8067c48. `lsc regen` merges a proof with Git's
+  minimal diff, so a one-line generated change after a long hand-written
+  proof no longer conflicts (#838).
+
+### Removed
+
+- The engine and the terminal interface: sessions, print mode, sign-ins
+  and models, permissions, hooks, MCP servers, subagents, skills,
+  `tesota receipt`, `tesota doctor` and the model graph viewer (#858).
+- Contract comparison and open cases, which needed a model; receipts
+  record them as off (#857).
+- From the receipt: the request context and review, the model, opinions,
+  `inherited`, `unmeasured`, `startState`, `endState`, `attribution`,
+  `repository`, units for several folders and the fingerprint rule with its
+  proof. A gate verdict is no longer sent back or left to an operator.
+
+### Fixed
+
+- Quint models are checked on Windows (#852).
+- Quint receipts state that deadlock is not checked (#851).
+- A pull request receipt says a verified change isn't committed yet,
+  instead of saying its files changed after the receipt (#850).
+- Evidence for a change not committed yet is no longer called stale:
+  stale means the checked files changed after the check ran.
+
 ## [0.1.0-alpha.10] - 2026-11-06
 
 ### Added
@@ -415,6 +500,7 @@ The first published prerelease.
   (#492).
 - One folder's snapshots are taken one at a time across processes (#477).
 
+[0.1.0-alpha.11]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.11
 [0.1.0-alpha.10]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.9
 [0.1.0-alpha.8]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.8

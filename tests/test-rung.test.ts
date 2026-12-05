@@ -121,7 +121,7 @@ it("does not credit a source reversion that breaks setup before an assertion (#6
 it("leaves every source uncredited when the shared source budget is exhausted (#669)", async () => {
   const { root, base } = noTests();
   const measured = await exerciseSourcePaths(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], suggestChecks(root),
-    new AbortController().signal, undefined, undefined, performance.now() - 1);
+    new AbortController().signal, undefined, performance.now() - 1);
   expect(measured.get("math.test.ts")).toMatchObject({ sources: [], sourceGaps: [{ path: "math.ts", reason: expect.stringContaining("budget") }] });
 });
 
@@ -134,7 +134,7 @@ it("attributes a plain Bun script's unchanged failure to the base without projec
   git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "legacy failure");
   const base = git("rev-parse", "HEAD").trim();
   const [run] = await runCommands(root, suggestChecks(root), ["math.ts"], new AbortController().signal,
-    undefined, undefined, { base });
+    undefined, base);
   expect(run).toMatchObject({ command: "bun run test", evidence: { outcome: "failed" }, origin: { cause: "preexisting" } });
   expect(run?.failingTests).toEqual(["math.test.ts > legacy"]);
 });
@@ -154,7 +154,7 @@ function failingRunner(runner: "bun test" | "vitest run"): { root: string; base:
 it("records a fixed admitted check only after observing its failing baseline (#727)", async () => {
   const { root, base } = failingRunner("bun test");
   writeFileSync(join(root, "math.test.ts"), 'import { expect, test } from "bun:test";\ntest("legacy", () => expect(1).toBe(1));\n');
-  const [run] = await runCommands(root, suggestChecks(root), ["math.test.ts"], new AbortController().signal, undefined, undefined, { base });
+  const [run] = await runCommands(root, suggestChecks(root), ["math.test.ts"], new AbortController().signal, undefined, base);
   expect(run).toMatchObject({ evidence: { outcome: "passed" }, origin: { cause: "fixed" }, baseline: { outcome: "failed" } });
 });
 
@@ -182,7 +182,7 @@ it.each(["bun test", "vitest run"] as const)("keeps new %s assertion failures at
   const { root, base, from } = failingRunner(runner);
   writeFileSync(join(root, "new.test.ts"), `import { expect, test } from "${from}";\ntest("new failure", () => expect(3).toBe(4));\n`);
   const [run] = await runCommands(root, suggestChecks(root), ["new.test.ts"], new AbortController().signal,
-    undefined, undefined, { base });
+    undefined, base);
   expect(run?.origin?.cause).toBe("introduced");
   expect(run?.failingTests?.some((name) => name.endsWith("new failure"))).toBe(true);
 }, 60_000);
@@ -191,7 +191,7 @@ it.each(["bun test", "vitest run"] as const)("never hides a new %s import error 
   const { root, base } = failingRunner(runner);
   writeFileSync(join(root, "broken.test.ts"), 'import "./missing-module";\n');
   const [run] = await runCommands(root, suggestChecks(root), ["broken.test.ts"], new AbortController().signal,
-    undefined, undefined, { base });
+    undefined, base);
   expect(run?.evidence.outcome).toBe("failed");
   expect(run?.origin?.cause).not.toBe("preexisting");
 }, 60_000);
@@ -199,7 +199,7 @@ it.each(["bun test", "vitest run"] as const)("never hides a new %s import error 
 it("attributes a plain Vitest script's unchanged failure and removes private reports (#728)", async () => {
   const { root, base } = failingRunner("vitest run");
   const [run] = await runCommands(root, suggestChecks(root), ["math.ts"], new AbortController().signal,
-    undefined, undefined, { base });
+    undefined, base);
   expect(run?.origin?.cause).toBe("preexisting");
   expect(existsSync(join(root, run?.evidence.output.match(/--outputFile=([^\s]+)/u)?.[1] ?? "missing"))).toBe(false);
 }, 60_000);
@@ -314,17 +314,6 @@ it.each(["", "packages"])("names the wrapped member fallback under workspace roo
   expect(exercise?.reason).toContain("test script `bun test && echo wrapped` cannot be probed per file");
   expect(exercise?.reason).toMatch(/by the whole check, `cd packages\/web && bun run (check|test)`/u);
 }, 60_000);
-
-it("names the real packages/core wrapper instead of probing its tests with root Vitest (#638)", async () => {
-  const root = process.cwd();
-  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-  const path = "packages/core/tests/extension.test.ts";
-  // Stop before launching the engine's full check; this covers real discovery and fallback reporting.
-  const [exercise] = await exerciseTests(root, base, [path], [path], suggestChecks(root), AbortSignal.abort());
-  expect(exercise).toMatchObject({ sensitivity: "unknown" });
-  expect(exercise?.reason).toContain("by the whole check, `cd packages/core &&");
-  expect(exercise?.reason).toContain("test script `bun scripts/tests.ts` cannot be probed per file");
-});
 
 it("does not credit a test added to a project with no tests when the test itself cannot run", async () => {
   const { root, base } = noTests();
@@ -512,7 +501,7 @@ it("reports a check that prints results and hangs after one timeout, without run
     return work();
   } };
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  const running = runCommands(root, suggestChecks(root), ["math.ts"], controller.signal, ops, undefined, { base });
+  const running = runCommands(root, suggestChecks(root), ["math.ts"], controller.signal, ops, base);
   try {
     // Creation precedes the write: do not advance the timeout until the child has published its actual PID.
     for (let n = 0; n < 500 && (!existsSync(join(root, "pid")) || readFileSync(join(root, "pid"), "utf8") === ""); n++) await realTimeout(10);
@@ -536,3 +525,21 @@ it("reports a check that prints results and hangs after one timeout, without run
     await running;
   }
 });
+
+it("calls a command unstable when it fails and then passes run again alone, keeping both runs, and never compares it with the base", async () => {
+  const { root, base } = noTests();
+  writeFileSync(join(root, "math.test.ts"), 'import { existsSync, writeFileSync } from "node:fs";\nimport { join } from "node:path";\n' +
+    'import { expect, test } from "bun:test";\nconst marker = join(import.meta.dir, "ran-once");\n' +
+    'test("flaky", () => { const first = !existsSync(marker); writeFileSync(marker, ""); expect(first).toBe(false); });\n');
+  const [run] = await runCommands(root, suggestChecks(root), ["math.ts"], new AbortController().signal, undefined, base);
+  expect(run).toMatchObject({ evidence: { outcome: "unstable" }, rerun: { outcome: "passed" }, failingTests: ["math.test.ts > flaky"] });
+  expect(run?.baseline).toBeUndefined();
+  expect(run?.evidence.output).toContain("flaky");
+}, 60_000);
+
+it("runs a failing command once more and keeps it failed when it fails again", async () => {
+  const { root } = noTests();
+  writeFileSync(join(root, "math.test.ts"), 'import { expect, test } from "bun:test";\ntest("broken", () => expect(1).toBe(2));\n');
+  const [run] = await runCommands(root, suggestChecks(root), ["math.ts"], new AbortController().signal);
+  expect(run).toMatchObject({ evidence: { outcome: "failed" }, rerun: { outcome: "failed" } });
+}, 60_000);

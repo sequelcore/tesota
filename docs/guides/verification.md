@@ -1,8 +1,8 @@
 # Verification
 
-You don't start verification: when the agent says it's done, Tesota checks
-the change, sends failures back, and ends with a receipt. This page is how
-to give it more to check.
+`tesota verify` checks everything that differs from the base commit and
+writes a receipt. This page is what it checks, and how to give it more to
+check.
 
 ## What gets checked
 
@@ -15,10 +15,6 @@ to give it more to check.
 | Design models | A TLA+ or Quint model changed, or the code it covers |
 | Weakened evidence | Always: loosened contracts, deleted or skipped tests, changed check scripts |
 | Coverage | Always: changed lines nothing covers |
-
-A model also compares each new contract with your request and lists the
-cases your request leaves open. Both are labeled as its opinion, never as
-evidence.
 
 ## Prove it: contracts
 
@@ -34,16 +30,15 @@ export function clamp(x: number, lo: number, hi: number): number {
 }
 ```
 
-Tesota proves it with Dafny whenever the file changes, and the agent gets
-a `prove` tool to work until it passes. Write exactly one space after
-`//@` and after the keyword; Tesota points out lines LemmaScript would
-skip.
+Tesota proves it with Dafny whenever the file changes. Write exactly one
+space after `//@` and after the keyword; Tesota points out lines
+LemmaScript would skip.
 
 A contract that still proves after a comparison flips or a constant moves
-by one is too weak, and goes back. A proof that leans on `//@ assume`,
-`//@ extern` or `//@ skip` holds only if what it trusts is right, and the
-receipt says so. Midspiral's [LemmaScript skills](https://github.com/midspiral/lemmascript-skills)
-teach an agent the grammar; put them in `~/.agents/skills`.
+by one is too weak. A proof that leans on `//@ assume`, `//@ extern` or
+`//@ skip` holds only if what it trusts is right, and the receipt says so.
+Midspiral's [LemmaScript skills](https://github.com/midspiral/lemmascript-skills)
+teach an agent the grammar.
 
 ## Model-check it
 
@@ -51,11 +46,6 @@ A proof can't see two calls interleaving; a design model can. See
 [Model checking](model-checking.md).
 
 ## Test it: your commands
-
-The request records its check plan before the agent starts and shows it to
-you and the model. Settlement uses that selection and compares completed
-checks against the recorded base. A changed script or revoked trust cannot
-silently replace an admitted check. Timeouts are never rerun on the base.
 
 Tesota finds each project at the repository's root and up to three folders
 below, and runs:
@@ -72,25 +62,24 @@ A changed file belongs to the nearest project that has commands, and
 workspace members keep their own. Each command has 15 minutes; on Windows
 they run in Git's bash. A changed test file runs alone through its
 package's `test` script when that's plain Bun, Vitest or Jest; otherwise
-the project's checks run, and the receipt names which.
+the project's checks run, and the receipt names which. A failing command
+runs again on the base, so a failure the base already had isn't charged to
+the change.
 
 For supported targeted runners, Tesota also reverts changed source paths
 one at a time in disposable worktrees. Only attributable assertion failures
 give that path exercise credit. The extra measurement shares two minutes
-per repository and request; unsupported or unfinished paths stay explicitly
-unverified. Cleanup is awaited after cancellation. Your checkout is not
-used for reversions. Inherited edits, ignored inputs and
-unreadable base sources remain gaps.
+per run; unsupported or unfinished paths stay explicitly unverified. Your
+checkout is not used for reversions.
 
 ### Sharper evidence: test reports
 
 For other toolchains or custom commands, declare
-[project checks](../reference/configuration.md#project-checks). Start the
-terminal and inspect the commands before trusting them. A changed declaration
-asks again; print mode uses existing trust.
+[project checks](../reference/configuration.md#project-checks) and commit
+the declaration: Tesota runs it only as the base commits it.
 
 Plain Bun, Vitest and Jest scripts receive reporting flags automatically on
-the change and base. Unexplained runner errors keep failure attribution unknown.
+the change and base. Unexplained runner errors keep a failure's origin unknown.
 When your tests write a JUnit XML report under the project, Tesota knows
 which tests failed, so it can credit a new test even when others already
 fail. Gradle and Maven write one already. Elsewhere:
@@ -99,27 +88,10 @@ fail. Gradle and Maven write one already. Elsewhere:
 - **Node:** `node --test --test-reporter=junit --test-reporter-destination=junit.xml`
 - **Vitest:** the `junit` reporter with an `outputFile`
 
-## Choose the opinion models
+## Where it runs
 
-Both opinions use the session's model unless you name another:
-
-| Flag | Setting | Role |
-| --- | --- | --- |
-| `--claimcheck-model <provider>/<id>\|off` | `claimcheckModel` | Restates each new contract without seeing your request; `off` disables the comparison |
-| `--open-cases-model <provider>/<id>` | `openCasesModel` | Lists the cases your request leaves open; `off` turns it off |
-
-A flag wins over the [setting](../reference/configuration.md#settingsjson)
-for one run. If a model can't answer, the receipt says why and the run
-still ends. An opinion never goes back to the agent.
-
-## Outside one repository
-
-- **A folder of repositories:** each changed repository is verified on its
-  own, in one receipt.
-- **A folder in no repository:** Tesota compares against its own snapshot
-  in `~/.tesota/snapshots`, without your `.env` files. A home folder, a
-  drive's root or a folder of more than 20,000 files isn't snapshotted, so
-  changes there aren't verified.
+Tesota verifies one Git repository: the one the current folder is in.
+`--base` must name a commit that repository has.
 
 ## Related
 

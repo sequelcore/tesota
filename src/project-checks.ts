@@ -2,29 +2,27 @@ import { createHash } from "node:crypto";
 import { closeSync, lstatSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson } from "./json.js";
-import { host } from "./host.js";
 import { confinedPath, normalizeReportPath } from "./test-report.js";
-import { declaredCheckAllowed } from "./verification/project-rule.js";
 
 export const checksFile = ".tesota/checks.json";
 export const declarationLimits: Readonly<{ bytes: number; checks: number; commandBytes: number; seconds: number }> =
   { bytes: 64 * 1024, checks: 32, commandBytes: 8 * 1024, seconds: 900 };
 
 /** A check declared by a project, before the command is placed in its folder. */
-export interface DeclaredCheck {
+interface DeclaredCheck {
   readonly command: string;
   readonly folder: string;
   readonly timeoutMs: number;
   readonly reports: readonly string[];
 }
 
-/** The checkout and exact declaration contents the operator approved, independent of the execution worktree. */
+/** The checkout and exact declaration contents the caller trusts, independent of the execution worktree. */
 export interface CheckApproval {
   readonly root: string;
   readonly hash: string;
 }
 
-export type CheckDeclaration = { readonly status: "absent" }
+type CheckDeclaration = { readonly status: "absent" }
   | { readonly status: "invalid"; readonly reason: string }
   | { readonly status: "read"; readonly hash: string; readonly checks: readonly DeclaredCheck[] };
 
@@ -93,14 +91,11 @@ export function readDeclaredChecks(root: string): CheckDeclaration {
   }
 }
 
-/** Recheck the approval origin immediately before every effect, including effects in a base worktree. */
+/** Recheck the approved declaration immediately before every effect, including effects in a base worktree. */
 export function checkApprovalProblem(approval: CheckApproval): string | undefined {
   const current = readDeclaredChecks(approval.root);
-  const unchanged = current.status === "read" && current.hash === approval.hash;
-  const trusted = host().checksTrusted(approval.root, approval.hash);
-  return declaredCheckAllowed(unchanged, trusted) ? undefined
-    : unchanged ? `${checksFile} is not trusted; trust its commands in the terminal first`
-      : `${checksFile} changed or could not be read since these checks were selected`;
+  return current.status === "read" && current.hash === approval.hash ? undefined
+    : `${checksFile} changed or could not be read since these checks were selected`;
 }
 
 /** A declared execution folder is an existing directory without links below this execution root. */
