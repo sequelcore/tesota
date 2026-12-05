@@ -28,6 +28,7 @@ literal output values.
   "subject": [{ "uri": "git+https://github.com/owner/repo@<commit>", "digest": { "gitCommit": "<commit>" } }],
   "predicateType": "https://github.com/sequelcore/tesota/blob/main/docs/receipt-v4.md",
   "predicate": {
+    "processType": "code-verification",
     "custom": {
       "baseCommit": { "uri": "git+https://github.com/owner/repo@<base>", "digest": { "gitCommit": "<base>" } },
       "receipt": { "version": 4, "...": "..." },
@@ -49,6 +50,7 @@ literal output values.
 | `_type` | Always `https://in-toto.io/Statement/v1` |
 | `subject` | One resource descriptor: the commit `HEAD` names when `tesota verify` runs |
 | `predicateType` | This page's URL |
+| `predicate.processType` | Always `code-verification` |
 | `predicate.custom.baseCommit` | The receipt's `base` as a resource descriptor |
 | `predicate.custom.receipt` | The receipt, specified below |
 | `predicate.custom.stale` | Proof, model and command names, and `source exercise: <test file>`, whose evidence fails the checkout hash or Git cleanliness check |
@@ -73,6 +75,10 @@ nothing. It lists, sorted, every file the commit changed from the receipt's
 `base` that the receipt's `changed` does not record, and every recorded file
 whose blob in the commit differs from the recorded one, a file the commit
 lacks counting as `null`.
+
+The proposal also requires `predicate.providers`, the agent stacks that ran
+the process. The Statement leaves it out: Tesota runs no agent and calls no
+model, so any provider it named would be one it never observed.
 
 The Statement is not signed. A stopped verification's receipt is written with
 `result` `CANCELLED`.
