@@ -47,6 +47,9 @@ from 0.1.0-alpha.10.
   `tesota verify` finds a failing check, at most 3 times in a row, through
   `tesota hook claude-code <session-start|stop>`. The rule is proved
   (`stop-rule.ts`) and the loop is model-checked (`models/StopHook.tla`).
+- Tesota's plugin marketplace lists canasta's formal-verification skill as
+  `canasta-verification`, pinned to one canasta commit, for agents that
+  write proofs. The plugin doesn't depend on it.
 - A GitHub Action, `action.yml`, verifies a pull request or merge queue
   entry and puts the receipt in the job summary. It fails the step when a
   check failed or nothing could be verified, and, with `strict`, when a
