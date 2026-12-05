@@ -23,10 +23,9 @@ except where noted.
   Copyright (c) 2014-present, Jon Schlinkert.
 - code-block-writer 13.0.3: Copyright (c) 2015-2024 David Sherret
 - effect 4.0.5: Copyright (c) 2023 Effectful Technologies Inc
-- fflate 0.8.3, included in tla-ts: Copyright (c) 2026 Arjun Barrett
 - is-extglob 2.1.1: Copyright (c) 2014-2016, Jon Schlinkert
 - is-glob 4.0.3: Copyright (c) 2014-2017, Jon Schlinkert.
-- lemmascript 0.6.5 (https://github.com/midspiral/LemmaScript) and
+- lemmascript 0.6.18 (https://github.com/midspiral/LemmaScript) and
   lemmascript-claimcheck 0.2.0: Copyright (c) 2026 midspiral
   Tesota patches LemmaScript's CLI to import its package version so compiled
   metadata commands can read it; the MIT license below applies unchanged.
@@ -37,7 +36,7 @@ except where noted.
 - queue-microtask 1.2.3 and run-parallel 1.2.0:
   Copyright (c) Feross Aboukhadijeh
 - reusify 1.1.0: Copyright (c) 2015-2024 Matteo Collina
-- tla-ts 0.0.8-dev.8067c48 (https://github.com/aidenybai/tla-ts):
+- tla-ts 0.0.11 (https://github.com/aidenybai/tla-ts):
   Copyright (c) 2026 Aiden Bai
   Tesota patches tla-ts's package manifest to export its command runner;
   the MIT license below applies unchanged.
@@ -165,6 +164,35 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+V8 code, ported into tla-ts, from its src/typescript/v8-syntax/LICENSE-v8:
+
+Copyright 2014, the V8 project authors. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 BSD 2-Clause License
 
 TLAPM code, included in tla-ts, from its src/prover/isabelle/LICENSE-tlapm:
@@ -200,11 +228,13 @@ TypeScript
 
 ts-morph bundles the TypeScript 5.7.3 compiler as
 @ts-morph/common/dist/typescript.js (https://github.com/microsoft/TypeScript),
-licensed under the Apache License, Version 2.0:
+and tla-ts bundles the TypeScript 6.0.3 compiler through
+@typescript/typescript6, both licensed under the Apache License, Version 2.0:
 Copyright (c) Microsoft Corporation. All rights reserved.
 @ts-morph/common ships no notice for it. TypeScript's third-party notices
 follow, from ThirdPartyNoticeText.txt in the TypeScript repository at tag
-v5.7.3, with trailing spaces removed:
+v5.7.3, with trailing spaces removed; TypeScript 6.0.3 ships the same
+notices:
 
 /*!----------------- TypeScript ThirdPartyNotices -------------------------------------------------------
 

@@ -4,7 +4,7 @@ datatype Standing = decide | gap | holds
 
 datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started
 
-datatype ModelRun = passed | vacuous | timed_out | cancelled | not_started | assumption_failed | deadlocked | violated | malformed
+datatype ModelRun = assumption_failed | deadlocked | passed | vacuous | violated | malformed | timed_out | cancelled | not_started
 
 function sourceCredit(noticed: bool, passed: bool, current: bool): bool
 {
