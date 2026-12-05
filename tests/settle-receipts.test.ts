@@ -62,16 +62,30 @@ it("the export still catches content edited after a passing settled receipt (#61
   expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ stale: ["bun run check"], changedAfter: ["value.js"], uncommitted: [] });
 });
 
+it("calls evidence stale when the checkout changed after the check, committed or not", async () => {
+  const root = repository({ "package.json": JSON.stringify({ packageManager: "bun@1.3.11", scripts: { check: "node -e \"process.exit(0)\"" } }),
+    "value.js": "1\n" });
+  write(root, { "value.js": "2\n" });
+  const receipt = await settle(root);
+  write(root, { "value.js": "3\n" });
+  const edited = await subjectOf(root, receipt, "octocat");
+  expect(edited).toMatchObject({ stale: ["bun run check"], uncommitted: [] });
+  if (typeof edited === "string") throw new Error(edited);
+  expect(receiptMarkdown(receipt, edited)).toContain("**Stale evidence:** what these checked has changed since they ran: `bun run check`.");
+});
+
 it("tells a change the commit doesn't hold yet from one discarded, and still covers neither", async () => {
-  const root = repository({ "value.js": "1\n" });
+  const root = repository({ "package.json": JSON.stringify({ packageManager: "bun@1.3.11", scripts: { check: "node -e \"process.exit(0)\"" } }),
+    "value.js": "1\n" });
   write(root, { "value.js": "2\n" });
   const receipt = await settle(root);
   const pending = await subjectOf(root, receipt, "octocat");
-  expect(pending).toMatchObject({ changedAfter: ["value.js"], uncommitted: ["value.js"] });
+  // Not committed is not stale: the checkout still holds what the checks saw.
+  expect(pending).toMatchObject({ stale: [], changedAfter: ["value.js"], uncommitted: ["value.js"] });
   if (typeof pending === "string") throw new Error(pending);
   const markdown = receiptMarkdown(receipt, pending);
   expect(markdown).toContain("`value.js`");
-  expect(markdown).not.toMatch(/changed after/iu);
+  expect(markdown).not.toMatch(/changed after|stale/iu);
   write(root, { "value.js": "1\n" });
   expect(await subjectOf(root, receipt, "octocat")).toMatchObject({ changedAfter: ["value.js"], uncommitted: [] });
 });

@@ -1,4 +1,4 @@
-import { type Evidence, currentContent } from "./evidence.js";
+import { currentContent } from "./evidence.js";
 import { git, headCommit, pathBlobs } from "./git.js";
 import { type Receipt, receiptStanding, renderReceipt } from "./receipt.js";
 
@@ -19,7 +19,8 @@ interface Subject {
   readonly owner: string;
   /**
    * The proofs and design models, by path, and the commands whose checked
-   * content the commit does not hold: changed or uncommitted since they ran.
+   * files the checkout no longer holds as they ran. Committing doesn't
+   * change this: content not committed yet is `uncommitted`.
    */
   readonly stale: readonly string[];
   /** The files whose content in the commit differs from what verification saw (`changedAfter`), or `unreadable`. */
@@ -35,13 +36,6 @@ function httpsRepository(remote: string): string | undefined {
   if (scp !== null) return `https://${scp[1]}/${scp[2]}`;
   const parsed = /^(?:https?|ssh|git):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/u.exec(url);
   return parsed === null ? undefined : `https://${parsed[1]}/${parsed[2]}`;
-}
-
-/** Whether the commit holds the content `evidence` checked: the files hash as they did, and none differs from `HEAD`. */
-async function current(root: string, evidence: Evidence): Promise<boolean> {
-  if (!await currentContent(root, evidence)) return false;
-  const status = await git(root, ["status", "--porcelain", "--untracked-files=all", "--", ...evidence.files]);
-  return status === "";
 }
 
 /** Each of `paths`, relative to `root`, with its blob id in `commit`; a path the commit lacks is left out. */
@@ -103,8 +97,9 @@ export async function subjectOf(root: string, receipt: Receipt, owner?: string):
     ...receipt.codeEvidence.tests.map(({ command, evidence }) => ({ name: command, evidence })),
     ...receipt.codeEvidence.exercises.flatMap(({ path, sourceEvidence }) => sourceEvidence === undefined ? [] : [{ name: `source exercise: ${path}`, evidence: sourceEvidence }]),
     ...(receipt.codeEvidence.models ?? []).map(({ path, evidence }) => ({ name: path, evidence }))];
+  // Stale means the checkout changed after the check ran. Content not committed yet is `uncommitted`, not stale.
   const stale: string[] = [];
-  for (const { name, evidence } of checked) if (!await current(root, evidence)) stale.push(name);
+  for (const { name, evidence } of checked) if (!await currentContent(root, evidence)) stale.push(name);
   const after = await changedAfter(root, receipt, commit);
   return { commit, ...repository === undefined ? {} : { repository }, owner, stale, changedAfter: after,
     uncommitted: after === "unreadable" ? [] : await heldInCheckout(root, receipt, after) };
@@ -176,7 +171,7 @@ export function receiptMarkdown(receipt: Receipt, subject: Subject): string {
     "",
     "The receipt records observed differences from the base commit.",
     "",
-    ...subject.stale.length === 0 ? [] : [`**Not this commit's content:** what these checked has changed since they ran: ` +
+    ...subject.stale.length === 0 ? [] : [`**Stale evidence:** what these checked has changed since they ran: ` +
       `${subject.stale.map((name) => `\`${name}\``).join(", ")}. Their results below describe the earlier content.`, ""],
     ...subject.changedAfter === "unreadable"
       ? ["**Not compared:** Git could not tell which of this commit's files differ from what Tesota verified.", ""]
