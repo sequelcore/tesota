@@ -50,6 +50,12 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       # The script owns the complete list of proved rules.
       - run: bun --no-env-file run formal:check
+      # lsc regenerates each rule's proof before checking it, so a committed proof that was out of date now differs.
+      - name: Require committed proofs to be up to date
+        run: |
+          git diff --exit-code -- '*.dfy' '*.dfy.gen'
+          untracked=$(git ls-files --others --exclude-standard -- '*.dfy' '*.dfy.gen')
+          if [ -n "$untracked" ]; then echo "Proof files not committed: $untracked"; exit 1; fi
   gate:
     name: CI gate
     if: always()

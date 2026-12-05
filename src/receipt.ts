@@ -884,7 +884,9 @@ function verifiedLines(receipt: ReceiptFacts): string[] {
     ...receipt.proofs.flatMap(({ path, verdict, evidence }) =>
       [line(path, verdict, evidence, addedAssumptions(evidence.files, receipt.weakened)),
         ...verdict === "passed" && evidence.invalidated === undefined ? [`                ${proofScope}`] : [],
-        `                content sha256 ${evidence.contentHash}`]),
+        `                content sha256 ${evidence.contentHash}`,
+        ...evidence.regenerated === undefined ? [] : [`                regenerated ${evidence.regenerated.join(", ")}: ` +
+          "Tesota rewrote them to match the source; commit them with the change"]]),
     ...receipt.contracts.flatMap(mutationLines),
     ...receipt.tests.map(testLine),
     ...(receipt.models ?? []).flatMap(modelLines),

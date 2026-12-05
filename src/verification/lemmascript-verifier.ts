@@ -226,6 +226,24 @@ function outcomeOf(regen: ProcessRun, check: ProcessRun | undefined, signal: Abo
     regen.ended !== "not_started" && check?.ended !== "not_started", regen.exitCode === 0, check?.exitCode ?? -1, verified);
 }
 
+/**
+ * The `.dfy` and `.dfy.gen` LemmaScript keeps `source`'s proof in, relative
+ * to `root`, with their content now: in the folder `lsc config` names, or
+ * beside the source when it can't say.
+ */
+async function proofFiles(root: string, source: string, signal: AbortSignal): Promise<ReadonlyMap<string, string | undefined>> {
+  const folder = await proofFolder(root, source, signal);
+  const name = basename(source).replace(/\.ts$/u, ".dfy");
+  const dfy = folder === undefined ? source.replace(/\.ts$/u, ".dfy") : folder === "" ? name : `${folder}/${name}`;
+  return new Map(await Promise.all([dfy, `${dfy}.gen`].map(async (file) => [file, await readIfPresent(join(root, file))] as const)));
+}
+
+/** Which of the files `before` holds now differ from the content it recorded, written or rewritten since. */
+async function rewritten(root: string, before: ReadonlyMap<string, string | undefined>): Promise<string[]> {
+  const now = await Promise.all([...before].map(async ([file, content]) => content === await readIfPresent(join(root, file)) ? [] : [file]));
+  return now.flat();
+}
+
 /** `path` by its real name: its nearest folder that exists, resolved, and the rest as given. */
 function realName(path: string): string {
   try {
@@ -346,17 +364,20 @@ export async function proveFile(root: string, path: string, signal: AbortSignal)
   let unread: readonly { line: number; text: string }[] = [];
   let claim = `LemmaScript and Dafny prove these annotations of ${path}:\n` +
     annotations(source ?? "").map((line) => `  ${line}`).join("\n");
+  let before: ReadonlyMap<string, string | undefined> = new Map();
   const evidence = async (outcome: ProofOutcome, output: string, proof: string): Promise<Evidence> => {
     const files = [path, proof];
     const content = await Promise.all(files.map(async (file) => ({ path: file, content: await readIfPresent(join(root, file)) })));
+    const regenerated = await rewritten(root, before);
     return { verifier: "lemmascript", claim, limits, outcome, output, durationMs: Date.now() - started, files,
       contentHash: contentHash(content), ...proofInfo === undefined ? {} : { proofInfo },
-      ...unread.length === 0 ? {} : { unreadSpecifications: unread } };
+      ...unread.length === 0 ? {} : { unreadSpecifications: unread }, ...regenerated.length === 0 ? {} : { regenerated } };
   };
   if (!await dafnyInstalled(signal)) {
     return evidence(proofOutcome(signal.aborted, false, false, false, -1, 0), "Dafny is not installed, so nothing was proved.",
       proofPath(root, path, ""));
   }
+  before = await proofFiles(root, path, signal);
   const [regen, check] = await regenThenCheck(root, path, signal);
   const outcome = outcomeOf(regen, check, signal);
   if ((outcome === "passed" || outcome === "vacuous") && !signal.aborted) {

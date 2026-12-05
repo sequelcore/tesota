@@ -28,6 +28,8 @@ hand-written additions, and Dafny verifies it, five minutes per process. A
 clean exit that verifies nothing earns no proof. Proofs sit beside their
 sources, or under `proof-dir` in `lemmascript.json`; a changed `.dfy` or
 `.dfy.gen` is traced back to its source and confirmed with `lsc config`.
+Regeneration writes into the project: the receipt names each proof file
+it wrote or rewrote, for the change to commit.
 
 A proof is conditional on `//@ assume`, `//@ extern`, `//@ skip`, selective
 `//@ verify` and hand-written Dafny axioms, and is shown with those

@@ -28,6 +28,8 @@ export interface Evidence {
   /** What LemmaScript actually selected and attached, tied to the same checked source hash. */
   readonly proofInfo?: ProofInfo;
   readonly unreadSpecifications?: readonly { readonly line: number; readonly text: string }[];
+  /** The proof files this run wrote or rewrote in the project (`lsc regen`), relative to its root; absent when it left them as they were. */
+  readonly regenerated?: readonly string[];
 }
 
 /** Why evidence invalidated at settlement cannot establish the current content. */
