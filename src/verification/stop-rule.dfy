@@ -25,6 +25,16 @@ lemma stopDecision_ensures(exit: int, continuing: bool, blocks: int, cap: int)
 {
 }
 
+function reusesVerification(sameChange: bool, lastExit: int): bool
+{
+  (sameChange && (lastExit != 1))
+}
+
+lemma reusesVerification_ensures(sameChange: bool, lastExit: int)
+  ensures (reusesVerification(sameChange, lastExit) <==> (sameChange && (lastExit != 1)))
+{
+}
+
 function stopBlocks(decision: StopDecision, continuing: bool, blocks: int): int
   requires (blocks >= 0)
 {

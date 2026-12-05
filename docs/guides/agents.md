@@ -17,8 +17,8 @@ The plugin adds two hooks, both running `tesota hook claude-code`:
 - **Session start** records the commit `HEAD` names as the session's base.
   A resumed or compacted session keeps the base it started with.
 - **Stop** runs when the agent finishes a turn. If the checkout changed
-  since the last verification, it runs `tesota verify` against the base,
-  committed changes and uncommitted alike.
+  since the last verification, or that verification failed, it runs
+  `tesota verify` against the base, committed changes and uncommitted alike.
 
 | What verification found | What the agent does |
 | --- | --- |
@@ -36,7 +36,9 @@ The receipt and the session's state live in the Git folder, under
 `tesota/claude-code/`, so nothing lands in the project.
 
 Verification can take minutes, and the hook allows 30 of them. A turn that
-changed nothing since the last verification reuses its result.
+changed nothing since the last verification reuses its result, unless it
+failed: a failure is verified again, so a fix outside the change, such as
+installing what a check needs, lets the agent finish.
 
 ### Writing proofs
 

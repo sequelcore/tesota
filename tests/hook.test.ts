@@ -38,15 +38,30 @@ it("sends the agent back while a check fails, three times in a row, then lets it
   expect(decision.reason).toContain("A check failed");
   const receipt = /Receipt: (\S+)/u.exec(decision.reason)?.[1] ?? "";
   expect(readFileSync(receipt, "utf8")).toContain("## Tesota receipt");
-  const written = statSync(receipt).mtimeMs;
-  // Nothing changed since the last verification: it reuses the result instead of verifying again.
+  // A failure is verified again at each stop; it still fails, so the agent is sent back.
   for (let k = 0; k < 2; k++) expect(JSON.parse((await hook(root, session(root, true), "stop")).out)).toMatchObject({ decision: "block" });
-  expect(statSync(receipt).mtimeMs).toBe(written);
   const gaveUp = JSON.parse((await hook(root, session(root, true), "stop")).out) as { systemMessage: string; decision?: string };
   expect(gaveUp.decision).toBeUndefined();
   expect(gaveUp.systemMessage).toContain("3 times in a row");
   // A stop no hook forced, as after the user's next message, counts from none.
   expect(JSON.parse((await hook(root, session(root), "stop")).out)).toMatchObject({ decision: "block" });
+}, 120_000);
+
+it("verifies again after a failure, so a fix outside the change lets the agent finish", async () => {
+  const root = repository({ "math.ts": math("a + b"), ".gitignore": "ready.txt\n",
+    "package.json": JSON.stringify({ name: "math", private: true, scripts: { test: "bun test" } }) });
+  git(root, "config", "user.email", "dev@example.com");
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  const needsReady = "import { existsSync } from \"node:fs\";\nimport { expect, test } from \"bun:test\";\n\n" +
+    "test(\"finds ready.txt\", () => { expect(existsSync(\"ready.txt\")).toBe(true); });\n";
+  write(root, { "math.test.ts": addTest, "ready.test.ts": needsReady });
+  expect(JSON.parse((await hook(root, session(root), "stop")).out)).toMatchObject({ decision: "block" });
+  // Outside the change: Git ignores ready.txt, so the change is the same as at the failed verification.
+  write(root, { "ready.txt": "" });
+  const second = await hook(root, session(root, true), "stop");
+  expect(second.code).toBe(0);
+  expect(second.out).not.toContain("\"decision\"");
+  expect(second.out).not.toContain("still failed");
 }, 120_000);
 
 it("lets the agent finish silently once the change verifies, and when nothing changed", async () => {
@@ -55,6 +70,11 @@ it("lets the agent finish silently once the change verifies, and when nothing ch
   expect(await hook(root, session(root), "stop")).toEqual({ code: 0, out: "", error: "" });
   write(root, { "math.ts": math("a + b"), "math.test.ts": addTest });
   expect(await hook(root, session(root), "stop")).toEqual({ code: 0, out: "", error: "" });
+  const receipt = join(root, ".git", "tesota", "claude-code", "s-1.md");
+  const written = statSync(receipt).mtimeMs;
+  // Nothing changed since a verification that didn't fail: it reuses the result instead of verifying again.
+  expect(await hook(root, session(root), "stop")).toEqual({ code: 0, out: "", error: "" });
+  expect(statSync(receipt).mtimeMs).toBe(written);
 }, 120_000);
 
 it("keeps the session's first base when the session starts again, as on resume or compaction", async () => {
