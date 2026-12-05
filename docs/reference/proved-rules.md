@@ -7,8 +7,8 @@ lsc check --backend=dafny src/verification/gate-rule.ts
 ```
 
 These are the rule files listed in
-[LemmaScript-files.txt](../../LemmaScript-files.txt), which `formal:check`
-proves, naming every rule that fails. Each contains pure TypeScript decisions
+[LemmaScript-files.txt](../../LemmaScript-files.txt), which `lsc check`
+proves when given no file, stopping at the first rule that fails. Each contains pure TypeScript decisions
 with LemmaScript contracts checked by Dafny. These proofs use
 [LemmaScript's model of TypeScript](checks.md#proofs),
 whose numeric and other semantics can differ from JavaScript at runtime.
@@ -17,7 +17,7 @@ it does not establish that callers supply the right facts or that the
 contracts express every requirement. See [Development](../development.md)
 for dependencies and proof regeneration.
 
-Run `bun run formal:check` to check the full list.
+Run `./node_modules/.bin/lsc check --backend=dafny` to check the full list.
 
 | File | What it decides | Re-prove |
 | --- | --- | --- |

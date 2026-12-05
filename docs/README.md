@@ -26,7 +26,7 @@ tested, and what nothing checked. `tesota verify` is its one command.
 - [Checks](reference/checks.md): every rule each check follows.
 - [Receipt v4](receipt-v4.md): the current receipt's format;
   [v3](receipt-v3.md) and [v2](receipt-v2.md) are historical.
-- [Proved rules](reference/proved-rules.md): every rule in `formal:check`.
+- [Proved rules](reference/proved-rules.md): every rule in `LemmaScript-files.txt`.
 - [Glossary](reference/glossary.md)
 
 ## Project
