@@ -6,7 +6,7 @@ datatype FaultVerdict = caught | passes | broken | unrun
 
 datatype Staleness = current | possibly_stale | unknown
 
-datatype ProofOutcome = passed | vacuous | timed_out | cancelled | not_started | failed
+datatype ProofOutcome = passed | failed | vacuous | timed_out | cancelled | not_started
 
 function tlcRun(cancelled: bool, timedOut: bool, started: bool, exitCode: int, states: int): ModelRun
   requires (states >= 0)

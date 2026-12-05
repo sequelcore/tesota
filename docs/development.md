@@ -76,9 +76,10 @@ specified function:
 ```
 
 `regen` keeps hand-written proof additions and refuses a `.dfy` whose
-generated lines were edited. Running `check` first rewrites the `.dfy.gen`
-`regen` compares against: restore it with Git and run `regen` again. Never
-delete a `.dfy`; that discards its proof additions.
+generated lines were edited. Running `check` first keeps the generation the
+proof derives from in a `.dfy.base`, which `regen` merges from and then
+removes. Never delete a `.dfy` or a `.dfy.base`; that discards proof
+additions or the base they merge from.
 
 ## Binaries
 

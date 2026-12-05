@@ -36,6 +36,10 @@ from 0.1.0-alpha.10.
   `providers`. The Markdown receipt drops the request and attribution
   wording. Nothing reads receipts of versions 2 and 3.
 - The documentation describes `tesota verify` (#859).
+- Proofs run with LemmaScript 0.6.18 and models with tla-ts 0.0.11, up
+  from 0.6.5 and 0.0.8-dev.8067c48. `lsc regen` merges a proof with Git's
+  minimal diff, so a one-line generated change after a long hand-written
+  proof no longer conflicts (#838).
 
 ### Removed
 
