@@ -132,6 +132,7 @@ export function receiptStatement(receipt: Receipt, subject: Subject, createdAt: 
     subject: [commitDescriptor(subject.commit, subject.repository)],
     predicateType,
     predicate: {
+      processType: "code-verification",
       custom: { baseCommit: commitDescriptor(receipt.base, subject.repository), receipt, stale: subject.stale, changedAfter: subject.changedAfter },
       result,
       owner: subject.owner,

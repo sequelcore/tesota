@@ -87,6 +87,7 @@ it("leaves a receipt verifying nothing, with what the checkout holds, when stopp
     codeEvidence: { proofs: [], tests: [], exercises: [], unverified: [], uncovered: [] }, specificationEvidence: { contracts: [], weakened: [] } });
   expect(Date.parse(receipt.settledAt)).toBeGreaterThanOrEqual(Date.parse(receipt.startedAt));
   expect(receiptStanding(receipt)).toBe("incomplete");
+  expect(renderReceipt(receipt)).not.toMatch(/attribution/iu);
 });
 
 it("says what changed could not be read when a stopped run's capture fails, never an empty inventory", async () => {

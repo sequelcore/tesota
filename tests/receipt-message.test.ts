@@ -5,7 +5,7 @@ import { receiptMarkdown, receiptStatement } from "../src/pull-request-receipt.j
 
 const subject = { commit: "abc", owner: "octocat", stale: [], changedAfter: [], uncommitted: [] };
 
-it("exports the receipt as a Statement about the commit, with the base, what the commit no longer holds and no provider", () => {
+it("exports the receipt as a code-verification Statement about the commit, with the base, what the commit no longer holds and no provider", () => {
   const statement = receiptStatement(emptyReceipt, { ...subject, repository: "https://example.com/acme/app", stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },
     "2026-10-26T00:00:00.000Z", "COMPLETED");
   expect(statement).toEqual({
@@ -13,6 +13,7 @@ it("exports the receipt as a Statement about the commit, with the base, what the
     subject: [{ uri: "git+https://example.com/acme/app@abc", digest: { gitCommit: "abc" } }],
     predicateType: "https://github.com/sequelcore/tesota/blob/main/docs/receipt-v4.md",
     predicate: {
+      processType: "code-verification",
       custom: { baseCommit: { uri: `git+https://example.com/acme/app@${emptyReceipt.base}`, digest: { gitCommit: emptyReceipt.base } },
         receipt: emptyReceipt, stale: ["src/rule.ts"], changedAfter: ["src/a.ts"] },
       result: "COMPLETED", owner: "octocat", startTimestamp: emptyReceipt.startedAt, endTimestamp: emptyReceipt.settledAt },

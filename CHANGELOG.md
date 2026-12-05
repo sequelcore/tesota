@@ -35,6 +35,9 @@ from 0.1.0-alpha.10.
   `preexisting`, and a pass reads `passed`. The Statement carries no
   `providers`. The Markdown receipt drops the request and attribution
   wording. Nothing reads receipts of versions 2 and 3.
+- The Statement's predicate names `processType` `code-verification`, which
+  the agentic process evidence proposal requires. It leaves out the
+  proposal's `providers`, because Tesota runs no agent.
 - The documentation describes `tesota verify` (#859).
 - Proofs run with LemmaScript 0.6.18 and models with tla-ts 0.0.11, up
   from 0.6.5 and 0.0.8-dev.8067c48. `lsc regen` merges a proof with Git's
