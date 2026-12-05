@@ -65,7 +65,7 @@ fails when one differs from its package.
 
 A pure decision that can be stated precisely, such as a permission, a
 budget or a test's origin, carries LemmaScript `//@` specifications from
-its requirement, in a `*-rule.ts` file named in `formal:check`. A
+its requirement, in a `*-rule.ts` file listed in `LemmaScript-files.txt`. A
 deliberately wrong version must fail the proof.
 [Proved rules](reference/proved-rules.md) lists them. After changing a
 specified function:
