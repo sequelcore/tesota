@@ -1,4 +1,9 @@
-export type ProofOutcome = "passed" | "failed" | "vacuous" | "timed_out" | "cancelled" | "not_started";
+/**
+ * How a verifier run ended. `unstable` is a project command's alone: it
+ * failed, then passed when it ran once more by itself, so it neither passes
+ * nor shows the change wrong.
+ */
+export type ProofOutcome = "passed" | "failed" | "vacuous" | "timed_out" | "cancelled" | "not_started" | "unstable";
 
 /**
  * How one LemmaScript proof of a file ended: `lsc regen`, which merges the

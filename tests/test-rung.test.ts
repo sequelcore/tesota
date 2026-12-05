@@ -525,3 +525,21 @@ it("reports a check that prints results and hangs after one timeout, without run
     await running;
   }
 });
+
+it("calls a command unstable when it fails and then passes run again alone, keeping both runs, and never compares it with the base", async () => {
+  const { root, base } = noTests();
+  writeFileSync(join(root, "math.test.ts"), 'import { existsSync, writeFileSync } from "node:fs";\nimport { join } from "node:path";\n' +
+    'import { expect, test } from "bun:test";\nconst marker = join(import.meta.dir, "ran-once");\n' +
+    'test("flaky", () => { const first = !existsSync(marker); writeFileSync(marker, ""); expect(first).toBe(false); });\n');
+  const [run] = await runCommands(root, suggestChecks(root), ["math.ts"], new AbortController().signal, undefined, base);
+  expect(run).toMatchObject({ evidence: { outcome: "unstable" }, rerun: { outcome: "passed" }, failingTests: ["math.test.ts > flaky"] });
+  expect(run?.baseline).toBeUndefined();
+  expect(run?.evidence.output).toContain("flaky");
+}, 60_000);
+
+it("runs a failing command once more and keeps it failed when it fails again", async () => {
+  const { root } = noTests();
+  writeFileSync(join(root, "math.test.ts"), 'import { expect, test } from "bun:test";\ntest("broken", () => expect(1).toBe(2));\n');
+  const [run] = await runCommands(root, suggestChecks(root), ["math.ts"], new AbortController().signal);
+  expect(run).toMatchObject({ evidence: { outcome: "failed" }, rerun: { outcome: "failed" } });
+}, 60_000);

@@ -84,14 +84,15 @@ export function methodStanding(held: number, partly: number, failed: number, run
  * past its limit or was stopped; one that checked nothing (a proof Dafny
  * verified nothing of, a model with no reachable state); and a model TLC or
  * Quint couldn't read, including one whose header Tesota refused before TLC
- * started, or with only broken faults or none. `run` is a model's own run,
+ * started, or with only broken faults or none; and a command that failed,
+ * then passed run again alone (`unstable`). `run` is a model's own run,
  * and is not read for a proof or a command.
  */
 //@ ensures \result === "failed" <==> !stale && ((kind === "model" && (run === "violated" || run === "deadlocked" || run === "assumption_failed" || (run === "passed" && faultPasses))) || (kind !== "model" && outcome === "failed"))
 //@ ensures \result === "passed" <==> !stale && outcome === "passed" && (kind !== "model" || (run === "passed" && !faultPasses))
 //@ ensures \result === "passed" || \result === "failed" || \result === "gap"
 //@ ensures stale ==> \result === "gap"
-//@ ensures kind !== "model" && (outcome === "vacuous" || outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled") ==> \result === "gap"
+//@ ensures kind !== "model" && (outcome === "vacuous" || outcome === "not_started" || outcome === "timed_out" || outcome === "cancelled" || outcome === "unstable") ==> \result === "gap"
 //@ ensures kind === "model" && (run === "malformed" || run === "vacuous" || run === "timed_out" || run === "cancelled" || run === "not_started") ==> \result === "gap"
 export function checkEnd(kind: "proof" | "command" | "model", stale: boolean, outcome: ProofOutcome, run: ModelRun,
   faultPasses: boolean): "passed" | "failed" | "gap" {

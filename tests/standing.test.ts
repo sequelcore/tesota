@@ -278,3 +278,33 @@ it("names the proof files verification regenerated, for the change to commit the
     "                regenerated src/add.dfy, src/add.dfy.gen: Tesota rewrote them to match the source; commit them with the change");
   expect(renderReceipt({ ...receipt, codeEvidence: { ...receipt.codeEvidence, proofs: [proof] } })).not.toContain("regenerated");
 });
+
+describe("a command that failed, then passed run again alone", () => {
+  const unstable = { command: "npm test", verdict: "unstable" as const, failingTests: ["add > rounds"],
+    evidence: { ...ran("unstable"), output: "\u001b[31mFAIL add > rounds\u001b[39m\nexpected 3, got 2\n\n" },
+    rerun: { outcome: "passed" as const, output: "1 pass" } };
+  const receipt: Receipt = { ...tested, codeEvidence: { ...tested.codeEvidence, tests: [unstable] } };
+
+  it("is neither a pass nor a failure: the receipt is incomplete, with a decision for the reviewer", () => {
+    expect(receiptStanding(receipt)).toBe("incomplete");
+    expect(commandFinding(unstable)).toMatchObject({ standing: "decide", label: "Tests unstable",
+      detail: "it failed, then passed run again alone; failed the first time: add > rounds" });
+    expect(commandFinding(unstable).failed).toBeUndefined();
+  });
+
+  it("shows the first run's output, its color codes removed, under the command", () => {
+    const lines = receiptDetailLines(receipt);
+    const at = lines.indexOf("  unstable      npm test: it failed, then passed run again alone; failed the first time: add > rounds");
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(lines.slice(at + 1, at + 3)).toEqual(["                | FAIL add > rounds", "                | expected 3, got 2"]);
+  });
+});
+
+it("shows the last lines of a failed command's output, each bounded", () => {
+  const long = Array.from({ length: 30 }, (_, k) => `line ${k + 1}`).join("\n") + `\n${"x".repeat(300)}`;
+  const lines = receiptDetailLines({ ...tested, codeEvidence: { ...tested.codeEvidence, tests: [{ ...failing, evidence: { ...ran("failed"), output: long } }] } });
+  const tail = lines.filter((line) => line.startsWith("                | "));
+  expect(tail).toHaveLength(20);
+  expect(tail[0]).toBe("                | line 12");
+  expect(tail.at(-1)).toBe(`                | ${"x".repeat(199)}…`);
+});

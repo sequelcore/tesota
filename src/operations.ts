@@ -4,7 +4,7 @@
  * code that runs it as it starts and as it ends. Nothing is inferred from
  * timings or output. Operations describe what ran; they never decide a verdict.
  */
-type OperationMethod = "proof" | "command" | "base_command" | "exercise" | "source_exercise" | "base_control" | "mutation" | "model_main"
+type OperationMethod = "proof" | "command" | "command_rerun" | "base_command" | "exercise" | "source_exercise" | "base_control" | "mutation" | "model_main"
   | "model_fault" | "model_replay" | "receipt";
 
 /**
@@ -12,7 +12,7 @@ type OperationMethod = "proof" | "command" | "base_command" | "exercise" | "sour
  * that gives no verdict of its own, such as an assembly; `interrupted` is an
  * end nothing reported; `not_started` was planned and never began.
  */
-export type OperationResult = "passed" | "failed" | "vacuous" | "timed_out" | "cancelled" | "not_started" | "done" | "interrupted";
+export type OperationResult = "passed" | "failed" | "vacuous" | "timed_out" | "cancelled" | "not_started" | "unstable" | "done" | "interrupted";
 
 /** What one operation is, before it runs. */
 export interface OperationSpec {
@@ -49,7 +49,7 @@ export const noOperations: OperationSink = {
 
 /** What each method ran, as a stopped receipt names it. */
 const ran: Readonly<Record<OperationMethod, string>> = {
-  proof: "Proof", command: "Project check", base_command: "Project check on the base", exercise: "Base run with the test", base_control: "Base run without the test",
+  proof: "Proof", command: "Project check", command_rerun: "Project check run again", base_command: "Project check on the base", exercise: "Base run with the test", base_control: "Base run without the test",
   source_exercise: "Source counterfactual", mutation: "Contract strength", model_main: "Model", model_fault: "Model with planted fault",
   model_replay: "Model replay", receipt: "Receipt",
 };

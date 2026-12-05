@@ -42,6 +42,7 @@ it("ends a proof or command on its outcome, and a model only on an observed viol
   expect(checkEnd("proof", false, "passed", "not_started", false)).toBe("passed");
   expect(checkEnd("proof", false, "vacuous", "not_started", false)).toBe("gap");
   expect(checkEnd("command", false, "failed", "not_started", false)).toBe("failed");
+  expect(checkEnd("command", false, "unstable", "not_started", false)).toBe("gap");
   expect(checkEnd("model", true, "passed", "passed", false)).toBe("gap");
   expect(checkEnd("model", false, "passed", "passed", false)).toBe("passed");
   expect(checkEnd("model", false, "passed", "passed", true)).toBe("failed");

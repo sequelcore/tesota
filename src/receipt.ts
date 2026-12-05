@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import { type Evidence, proofSummary, staleEvidenceWords } from "./evidence.js";
 import type { ProjectChecks } from "./projects.js";
 import type { UncoveredLines } from "./proof-coverage.js";
@@ -153,15 +154,31 @@ function line(path: string, verdict: GateVerdict, evidence: Evidence, assumed: n
   return `  NOT proved    ${path}: ${evidence.outcome === "vacuous" ? "Dafny verified nothing" : "an obligation fails"}`;
 }
 
-function testLine({ command, declaration, verdict, evidence, failingTests, origin }: ReceiptFacts["tests"][number]): string {
+/** How many of a command's last output lines the receipt shows when it fails or is unstable; the receipt's JSON keeps the output. */
+const OUTPUT_SHOWN = 20;
+const OUTPUT_WIDTH = 200;
+
+/** The end of what a failed or unstable command printed, as the receipt's indented lines. */
+export function outputTail(output: string): string[] {
+  const lines = stripVTControlCharacters(output).split(/\r?\n/u).map((line) => line.trimEnd()).filter((line) => line.trim() !== "");
+  return lines.slice(-OUTPUT_SHOWN).map((line) => `                | ${line.length > OUTPUT_WIDTH ? `${line.slice(0, OUTPUT_WIDTH - 1)}…` : line}`);
+}
+
+/** Why an unstable command is neither a pass nor a failure, with the tests that failed the first time when a report named them. */
+const unstableWords = (failingTests: readonly string[] | undefined): string => "it failed, then passed run again alone" +
+  (failingTests === undefined || failingTests.length === 0 ? "" : `; failed the first time: ${failingTests.join("; ")}`);
+
+function commandLines({ command, declaration, verdict, evidence, failingTests, origin }: ReceiptFacts["tests"][number]): string[] {
   if (declaration !== undefined) command += ` [declared check ${declaration.index + 1}]`;
-  if (evidence.invalidated === "content_changed") return `  stale         ${command}: ${staleEvidenceWords}`;
-  if (verdict === "passed") return `  passed        ${command}`;
-  if (origin?.cause === "preexisting") return `  failed before ${command}: ${origin.reason}`;
-  if (verdict === "not_run") return `  NOT passed    ${command}: it ${why(evidence)}`;
+  if (evidence.invalidated === "content_changed") return [`  stale         ${command}: ${staleEvidenceWords}`];
+  if (verdict === "passed") return [`  passed        ${command}`];
+  if (origin?.cause === "preexisting") return [`  failed before ${command}: ${origin.reason}`];
+  if (verdict === "not_run") return [`  NOT passed    ${command}: it ${why(evidence)}`];
+  if (verdict === "unstable") return [`  unstable      ${command}: ${unstableWords(failingTests)}`, ...outputTail(evidence.output)];
   // Why Tesota couldn't tell whether the change causes the failure, when it couldn't.
   const unknown = origin?.cause === "unknown" ? `; ${origin.reason}` : "";
-  return `  NOT passed    ${command}: it fails${failingTests === undefined ? "" : `: ${failingTests.join("; ")}`}${unknown}`;
+  return [`  NOT passed    ${command}: it fails${failingTests === undefined ? "" : `: ${failingTests.join("; ")}`}${unknown}`,
+    ...outputTail(evidence.output)];
 }
 
 /** What was observed of a test against the base, never more: one that notices the change may still expect the wrong thing. */
@@ -372,6 +389,10 @@ export function commandFinding({ command, declaration, verdict, evidence, failin
     return { standing: "gap", check: "tests", label: "Tests failed before the change", subject: command, detail: origin.reason, more };
   }
   if (origin?.cause === "unknown") more.push(`Cause unknown: ${origin.reason}`);
+  // Neither a pass nor a failure of the change: the reviewer decides whether the flaky test hides one.
+  if (verdict === "unstable") {
+    return { standing: "decide", check: "tests", label: "Tests unstable", subject: command, detail: unstableWords(failingTests), more };
+  }
   if (end !== "failed") {
     return { standing: "gap", check: "tests", label: "Tests did not run", subject: command, detail: `it ${why(evidence)}`, more };
   }
@@ -737,6 +758,7 @@ function methodRow(method: string, runs: readonly { readonly ran: Ran; readonly 
 function notHeld(end: ReturnType<typeof checkEnd>, evidence: Evidence): { readonly ran: Ran; readonly words: string } {
   if (evidence.invalidated === "content_changed") return { ran: "none", words: "stale" };
   if (end === "failed") return { ran: "failed", words: "fails" };
+  if (evidence.outcome === "unstable") return { ran: "none", words: "unstable" };
   return { ran: "none", words: evidence.outcome === "vacuous" ? "verified nothing" : "did not run" };
 }
 
@@ -888,7 +910,7 @@ function verifiedLines(receipt: ReceiptFacts): string[] {
         ...evidence.regenerated === undefined ? [] : [`                regenerated ${evidence.regenerated.join(", ")}: ` +
           "Tesota rewrote them to match the source; commit them with the change"]]),
     ...receipt.contracts.flatMap(mutationLines),
-    ...receipt.tests.map(testLine),
+    ...receipt.tests.flatMap(commandLines),
     ...(receipt.models ?? []).flatMap(modelLines),
     ...(receipt.unheaded ?? []).map((path) => `  not checked   ${path}: it declares no tesota-model header, so no model check ran`),
     ...receipt.exercises.map((exercise) => `  ${sensitivityText[exercise.sensitivity]} ${exercise.path}: ${exerciseDetail(exercise)}`),

@@ -43,6 +43,11 @@ from 0.1.0-alpha.10.
 - A proof's evidence names the `.dfy` and `.dfy.gen` files verification
   wrote or rewrote (`regenerated`), and the receipt says to commit them.
   CI fails when a committed proof file is out of date (#838).
+- A project command that fails runs once more, alone. If it then passes,
+  it is `unstable`, a new outcome and verdict: neither a pass nor a
+  failure, so the receipt is incomplete and asks the reviewer to decide.
+  `rerun` keeps the second run. The receipt shows the last 20 lines of
+  every failed or unstable command's output.
 - The Statement's predicate names `processType` `code-verification`, which
   the agentic process evidence proposal requires. It leaves out the
   proposal's `providers`, because Tesota runs no agent.

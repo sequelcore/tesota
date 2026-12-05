@@ -57,6 +57,8 @@ it("records a command's failure the base already had as preexisting, and judges 
   expect(commandVerdict("failed", false)).toBe("failed");
   expect(commandVerdict("timed_out", true)).toBe("not_run");
   expect(commandVerdict("passed", true)).toBe("passed");
+  expect(gateVerdict("unstable")).toBe("unstable");
+  expect(commandVerdict("unstable", true)).toBe("unstable");
 });
 
 it("records a contract that fails its proof, and fails the receipt", async () => {
