@@ -65,3 +65,14 @@ it("judges each deadlock retry outcome without crediting an error or unfinished 
   expect(faultVerdict("cancelled", true)).toBe("unrun");
   expect(faultVerdict("not_started", true)).toBe("unrun");
 });
+
+it("names every run's outcome, and reads a run that never started or a configuration TLC cannot parse", () => {
+  expect(tlcRun(false, false, false, 0, 9)).toBe("not_started");
+  expect(tlcRun(false, false, true, 151, 0)).toBe("malformed");
+  expect(runOutcome("passed")).toBe("passed");
+  expect(runOutcome("vacuous")).toBe("vacuous");
+  expect(runOutcome("timed_out")).toBe("timed_out");
+  expect(runOutcome("cancelled")).toBe("cancelled");
+  expect(runOutcome("not_started")).toBe("not_started");
+  expect(faultVerdict("vacuous", false)).toBe("broken");
+});
