@@ -202,6 +202,8 @@ it("sends back a model whose planted fault passes, and one that breaks, with its
   const { root } = repository((base) => ({ "models/Counter.tla": spec("Counter", header(base, "models/StillLocked.cfg the lock kept")),
     "models/Counter.cfg": config(true), "models/StillLocked.cfg": config(true),
     "models/Racy.tla": spec("Racy", header(base, "models/Counter.cfg the lock kept")), "models/Racy.cfg": config(false) }));
+  const files = (): string => git(root, "status", "--porcelain", "--untracked-files=all");
+  const before = files();
   const weak = await checkModel(root, "models/Counter.tla", ["models/Counter.tla"], new AbortController().signal);
   expect(weak.evidence.outcome).toBe("failed");
   expect(weak.faults.map(({ verdict }) => verdict)).toEqual(["passes"]);
@@ -212,6 +214,8 @@ it("sends back a model whose planted fault passes, and one that breaks, with its
   expect(racy.counterexample?.violation).toBe("Invariant NoLostUpdate is violated.");
   expect(racy.counterexample?.steps.map(({ action }) => action)).toEqual(["initial state", "Read(1)", "Read(2)", "Write(1)", "Write(2)"]);
   expect(racy.counterexample === undefined ? "" : counterexampleSteps(racy.counterexample).join("\n")).toMatch(/1\. initial state: .*\n2\. Read\(1\): /u);
+  // Counterexamples reach the result, never trace files in the checkout it verifies.
+  expect(files()).toBe(before);
 }, 120_000);
 
 /** The faulty branch stops at zero before TLC reaches the other branch's deeper states. */

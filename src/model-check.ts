@@ -281,7 +281,9 @@ async function runTlc(root: string, spec: string, config: string, invariants: re
     // invariant, can change between runs, and the deadlock retry and the verdict depend on it.
     const command = tlaTsCommand();
     // As TLC's Java command line, which is how tla-ts takes a temporary folder: it keeps its compile cache there.
-    const args = [...command.args, `-Djava.io.tmpdir=${directory}`, "tlc2.TLC",
+    // -noGenerateSpecTE: TLC would write each counterexample as a trace spec beside the model, in the checkout it
+    // verifies; the counterexample is read from its output instead.
+    const args = [...command.args, `-Djava.io.tmpdir=${directory}`, "tlc2.TLC", "-noGenerateSpecTE",
       "-workers", "1", "-metadir", join(directory, "states"), ...deadlockCheck ? [] : ["-deadlock"], "-config", written, posix.basename(spec)];
     const ran = await runProcess(command.executable, args, join(root, posix.dirname(spec)),
     signal, timeoutMs, undefined, { onStdout: (chunk) => {
