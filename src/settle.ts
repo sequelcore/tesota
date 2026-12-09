@@ -205,7 +205,7 @@ interface Change {
  * The paths that differ from `base`: those present, untracked included, and with them the deleted, from one listing
  * of the tracked ones (`listed`). Nothing when Git cannot tell.
  */
-async function pathsFromBase(root: string, base: string, signal?: AbortSignal):
+export async function pathsFromBase(root: string, base: string, signal?: AbortSignal):
   Promise<{ present: string[]; all: string[]; listed: ListedFile[] } | undefined> {
   const listed = await listedFromBase(root, base, signal);
   const untracked = await gitPaths(root, ["ls-files", "--others", "--exclude-standard"], signal);

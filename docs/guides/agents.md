@@ -45,7 +45,11 @@ agent that loops on either only spends tokens. A failing proof or model
 always sends it back. A user interrupt runs no hook.
 
 The receipt and the session's state live in the Git folder, under
-`tesota/claude-code/`, so nothing lands in the project.
+`tesota/claude-code/`, so nothing lands in the project. So does
+`stops.jsonl`, a line per stop: when it ran, how long it took, how it
+ended, the changed files and whether all count as other in the receipt,
+and the times back. `bun scripts/stop-log.ts <log>`, in a Tesota
+checkout, summarizes it.
 
 Verification can take minutes. The hook stops it after 29, inside the
 hook's 30-minute timeout, so you're told instead of the hook being cut off.

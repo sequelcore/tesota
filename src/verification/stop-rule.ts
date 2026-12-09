@@ -72,3 +72,37 @@ export function stopBlocks(decision: StopDecision, continuing: boolean, blocks: 
 export function keepsSessionBase(sameRef: boolean, inHistory: boolean): boolean {
   return sameRef && inHistory;
 }
+
+/**
+ * How a stop that had a base to verify against ended, as the hook's
+ * branches decide it and in their order: the last verification reused
+ * (`reused`); then the decision, `sent_back` or `gave_up`
+ * (`stopDecision`); then a verification stopped at the hook's time limit
+ * (`limited`), `not_verified`; then by `tesota verify`'s exit: 1 a failure
+ * the change didn't cause (`let_finish`), 4 `findings` for a reviewer, 0
+ * `passed`, nothing that differs from the base (`nothingDiffers`)
+ * `nothing_to_verify`, and anything else `could_not_verify`. A stop with no
+ * base is `nothing_to_verify` too.
+ */
+export type StopOutcome = "nothing_to_verify" | "reused" | "sent_back" | "gave_up" | "not_verified" | "let_finish" | "findings" | "passed"
+  | "could_not_verify";
+
+//@ ensures \result === "reused" <==> reused
+//@ ensures \result === "sent_back" <==> (!reused && decision === "block")
+//@ ensures \result === "gave_up" <==> (!reused && decision === "give_up")
+//@ ensures \result === "not_verified" <==> (!reused && decision === "allow" && limited)
+//@ ensures \result === "let_finish" <==> (!reused && decision === "allow" && !limited && exit === 1)
+//@ ensures \result === "findings" <==> (!reused && decision === "allow" && !limited && exit === 4)
+//@ ensures \result === "passed" <==> (!reused && decision === "allow" && !limited && exit === 0)
+//@ ensures \result === "nothing_to_verify" <==> (!reused && decision === "allow" && !limited && exit !== 0 && exit !== 1 && exit !== 4 && nothingDiffers)
+//@ ensures \result === "could_not_verify" <==> (!reused && decision === "allow" && !limited && exit !== 0 && exit !== 1 && exit !== 4 && !nothingDiffers)
+export function stopOutcome(reused: boolean, decision: StopDecision, limited: boolean, exit: number, nothingDiffers: boolean): StopOutcome {
+  if (reused) return "reused";
+  if (decision === "block") return "sent_back";
+  if (decision === "give_up") return "gave_up";
+  if (limited) return "not_verified";
+  if (exit === 1) return "let_finish";
+  if (exit === 4) return "findings";
+  if (exit === 0) return "passed";
+  return nothingDiffers ? "nothing_to_verify" : "could_not_verify";
+}

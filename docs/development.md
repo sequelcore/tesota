@@ -45,7 +45,7 @@ model. Report checks, live observations and human acceptance separately.
 | `src` | The `tesota` command (`cli.ts`), `verify.ts`, and `settle.ts`, which settles a diff into a receipt |
 | `src/verification` | Verification's proved rules and LemmaScript runner |
 | `tests` | The tests, with Vitest, in the lanes `tests/lanes.ts` names |
-| `scripts` | The binary build |
+| `scripts` | The binary build, and `stop-log.ts`, which summarizes the Stop hook's log |
 | `grammars` | The tree-sitter grammars coverage reads |
 
 `lemmascript` (with a [compiled-version patch](../patches/README.md)) and

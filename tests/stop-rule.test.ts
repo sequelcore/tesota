@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { failureSendsBack, keepsSessionBase, reusesVerification, stopBlocks, stopDecision } from "../src/verification/stop-rule.js";
+import { failureSendsBack, keepsSessionBase, reusesVerification, stopBlocks, stopDecision, stopOutcome } from "../src/verification/stop-rule.js";
 
 it("sends the agent back only when a check failed that the change caused, until it has been sent back cap times in a row", () => {
   expect(stopDecision(true, true, 0, 3)).toBe("block");
@@ -44,4 +44,17 @@ it("keeps the session's base only while HEAD names the same ref and the base is 
   expect(keepsSessionBase(false, true)).toBe(false);
   expect(keepsSessionBase(true, false)).toBe(false);
   expect(keepsSessionBase(false, false)).toBe(false);
+});
+
+it("names how a stop ended by the hook's branches, in the order the hook takes them", () => {
+  expect(stopOutcome(true, "allow", false, 0, false)).toBe("reused");
+  // A block or a give-up is decided before the time limit, as the hook writes the block first and names a give-up first.
+  expect(stopOutcome(false, "block", true, 1, false)).toBe("sent_back");
+  expect(stopOutcome(false, "give_up", true, 1, false)).toBe("gave_up");
+  expect(stopOutcome(false, "allow", true, 1, false)).toBe("not_verified");
+  expect(stopOutcome(false, "allow", false, 1, false)).toBe("let_finish");
+  expect(stopOutcome(false, "allow", false, 4, false)).toBe("findings");
+  expect(stopOutcome(false, "allow", false, 0, false)).toBe("passed");
+  expect(stopOutcome(false, "allow", false, 3, true)).toBe("nothing_to_verify");
+  for (const exit of [2, 3, 130]) expect(stopOutcome(false, "allow", false, exit, false)).toBe("could_not_verify");
 });
