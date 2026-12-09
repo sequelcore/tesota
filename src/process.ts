@@ -50,7 +50,7 @@ export function launchCommand(resolved: string, args: readonly string[], platfor
 
 const outputLimit = 8 * 1024;
 const streamLimit = 64 * 1024;
-// A process that exits while a descendant still holds its output never closes it; the run ends this long after the exit.
+// A process that exits, or is stopped, while a descendant still holds its output never closes it; the run ends this long after.
 const closeGraceMs = 2_000;
 
 /**
@@ -201,7 +201,10 @@ export async function runProcess(executable: string, args: readonly string[], cw
         ? new Promise<void>((resolve) => { child.once("close", () => { resolve(); }); }) : Promise.resolve();
       if (stopped && jobs !== undefined && job !== undefined) jobs.TerminateJobObject(job, 1);
       else if (stopped && child.pid !== undefined) await stopTree(child.pid);
-      await closed;
+      // A process the stop could not reach, such as one started while the tree was stopped, can hold the output for good.
+      let grace: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([closed, new Promise<void>((resolve) => { grace = setTimeout(resolve, closeGraceMs); })]);
+      clearTimeout(grace);
       if (jobs !== undefined && job !== undefined) jobs.CloseHandle(job);
     });
   const run = Effect.acquireUseRelease(start, ({ child }) => {
