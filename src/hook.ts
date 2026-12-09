@@ -4,18 +4,29 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { git } from "./git.js";
 import { parseJson } from "./json.js";
+import { type Receipt, receiptFindings } from "./receipt.js";
 import { type Output, verifyCommand } from "./verify.js";
-import { keepsSessionBase, reusesVerification, type StopDecision, stopBlocks, stopDecision } from "./verification/stop-rule.js";
+import { failureSendsBack, keepsSessionBase, reusesVerification, type StopDecision, stopBlocks, stopDecision } from "./verification/stop-rule.js";
 
 /**
  * `tesota hook claude-code <session-start|stop>`: Claude Code's hooks. Session
  * start records the commit `HEAD` names as the session's base, and the ref
  * it names; stop verifies the checkout against that base, or against where
- * the branch began once the session left it (`keepsSessionBase`), and sends
- * the agent back while a check fails (`stopDecision`). The input is the
+ * the branch began once the session left it (`keepsSessionBase`), for at
+ * most `verificationLimitMs`, and sends the agent back while a check fails
+ * that the change caused (`stopDecision`). The input is the
  * hook's JSON on stdin; state lives in the Git folder, one file per session,
  * so nothing lands in the project.
  */
+
+/**
+ * How long a stop verifies before it reports verification unfinished: the
+ * plugin's hook timeout of 30 minutes (plugin/hooks/hooks.json) less a
+ * minute, in which the stopped run settles (`STOP_INVENTORY_TIME_LIMIT_MS`
+ * and the stopped checks' own ending) and the hook reports, rather than
+ * Claude Code ending the hook with nothing said.
+ */
+const verificationLimitMs = 29 * 60_000;
 
 export const hookUsage = "Usage: tesota hook claude-code <session-start|stop> [--cap <n>]\n";
 
@@ -23,10 +34,14 @@ const help = `${hookUsage}
 Claude Code's hooks, as the Tesota plugin installs them. session-start
 records the commit HEAD names as the session's base. stop verifies the
 checkout against it, or, once the session switched branches or the base
-left HEAD's history, against the commit the branch started from, when it changed since the last verification or that
-verification failed, and sends the agent back to work while a check fails,
-at most --cap times in a row (default 3). Any other outcome lets it finish; a receipt with findings for a
-reviewer, or one Tesota could not write, is shown to the user.
+left HEAD's history, against the commit the branch started from. It
+verifies again only when the change differs from the last verification,
+or that one found a check failing that the change caused, and stops
+verifying after ${verificationLimitMs / 60_000} minutes. It sends the agent back to work while such a
+check fails, at most --cap times in a row (default 3). Any other outcome
+lets it finish; a check that fails without the change too, findings for
+a reviewer, verification that didn't finish, or a receipt Tesota could
+not write, is shown to the user.
 
 Reads the hook's JSON on stdin. Exit codes: 0 the hook ran, its decision on
 stdout as Claude Code reads it; 1 the input could not be read; 2 usage error.
@@ -38,8 +53,19 @@ const reasonLimit = 6000;
 
 interface HookInput { readonly sessionId: string; readonly cwd: string | undefined; readonly continuing: boolean }
 
-/** A session's state: its base and the ref `HEAD` named then, the blocks in a row, and the last verification's fingerprint and exit. */
-interface SessionState { readonly base: string; readonly ref: string; readonly blocks: number; readonly fingerprint?: string; readonly exit?: number }
+/**
+ * A session's state: its base and the ref `HEAD` named then, the blocks in a
+ * row, and the last verification's fingerprint, exit, and whether it found
+ * a check failing that the change caused.
+ */
+interface SessionState {
+  readonly base: string;
+  readonly ref: string;
+  readonly blocks: number;
+  readonly fingerprint?: string;
+  readonly exit?: number;
+  readonly failed?: boolean;
+}
 
 type Parsed = { readonly help: true } | { readonly event: "session-start" | "stop"; readonly cap: number };
 
@@ -81,8 +107,10 @@ function readState(file: string): SessionState | undefined {
     const blocks: unknown = Reflect.get(state, "blocks");
     const fingerprint: unknown = Reflect.get(state, "fingerprint");
     const exit: unknown = Reflect.get(state, "exit");
+    const failed: unknown = Reflect.get(state, "failed");
     if (typeof base !== "string" || typeof ref !== "string" || typeof blocks !== "number" || !Number.isInteger(blocks) || blocks < 0) return undefined;
-    return { base, ref, blocks, ...typeof fingerprint === "string" ? { fingerprint } : {}, ...typeof exit === "number" ? { exit } : {} };
+    return { base, ref, blocks, ...typeof fingerprint === "string" ? { fingerprint } : {}, ...typeof exit === "number" ? { exit } : {},
+      ...typeof failed === "boolean" ? { failed } : {} };
   } catch { return undefined; }
 }
 
@@ -148,33 +176,57 @@ function saveState(files: SessionFiles, state: SessionState): void {
 }
 
 /**
+ * Whether a receipt holds a check failing that the change caused: a proof
+ * or a model that fails, or a command that fails unless it fails on the base
+ * too with no test pinned on the change (`failureSendsBack`).
+ */
+function changeFailed(receipt: Receipt): boolean {
+  if (receiptFindings(receipt).some(({ standing, failed, check }) => standing === "decide" && failed === true && check !== "tests")) return true;
+  return receipt.codeEvidence.tests.some(({ evidence, origin, baseline }) => evidence.outcome === "failed" && evidence.invalidated === undefined
+    && failureSendsBack(origin?.cause === "introduced", baseline?.outcome === "failed" || baseline?.outcome === "timed_out"));
+}
+
+/** How a stop's verification ended: `failed` when a check failed that the change caused, `limited` when it ran past `verificationLimitMs`. */
+interface Verified { readonly exit: number; readonly failed: boolean; readonly limited: boolean; readonly markdown: string; readonly problem: string }
+
+/**
  * How verification ends for the checkout as it stands: the last result when
- * nothing changed since (`fingerprint`) and it didn't fail
- * (`reusesVerification`), otherwise a new run, whose receipt is saved for the
- * agent and the user.
+ * nothing changed since (`fingerprint`) and it found no check failing that
+ * the change caused (`reusesVerification`), otherwise a new run, stopped
+ * after `limitMs`, whose receipt is saved for the agent and the user.
  */
 async function verification(root: string, base: string, current: string | undefined, state: SessionState | undefined, files: SessionFiles,
-  signal: AbortSignal | undefined): Promise<{ readonly exit: number; readonly markdown: string; readonly problem: string }> {
-  if (current !== undefined && state?.exit !== undefined && reusesVerification(current === state.fingerprint, state.exit)) {
+  signal: AbortSignal | undefined, limitMs: number): Promise<Verified> {
+  if (current !== undefined && state?.exit !== undefined && state.failed !== undefined && reusesVerification(current === state.fingerprint, state.failed)) {
     let markdown = "";
     try { markdown = readFileSync(files.receipt, "utf8"); } catch { /* the receipt went away; the result stands */ }
-    return { exit: state.exit, markdown, problem: "" };
+    return { exit: state.exit, failed: false, limited: false, markdown, problem: "" };
   }
   let markdown = "";
   let problem = "";
-  const exit = await verifyCommand(["--base", base], root, { out: (text) => { markdown += text; }, error: (text) => { problem += text; } }, signal);
-  if (markdown !== "") {
-    mkdirSync(files.folder, { recursive: true });
-    writeFileSync(files.receipt, markdown);
-  }
-  return { exit, markdown, problem };
+  let failed = false;
+  const limit = new AbortController();
+  const timer = setTimeout(() => { limit.abort(); }, limitMs);
+  try {
+    const exit = await verifyCommand(["--base", base], root, { out: (text) => { markdown += text; }, error: (text) => { problem += text; } },
+      signal === undefined ? limit.signal : AbortSignal.any([signal, limit.signal]), (receipt) => { failed = changeFailed(receipt); });
+    if (markdown !== "") {
+      mkdirSync(files.folder, { recursive: true });
+      writeFileSync(files.receipt, markdown);
+    }
+    return { exit, failed: exit === 1 && failed, limited: limit.signal.aborted, markdown, problem };
+  } finally { clearTimeout(timer); }
 }
 
 /** What the user reads when the agent finishes anyway: none when it verified or nothing differed. */
-function finishMessage(decision: StopDecision, cap: number, exit: number, markdown: string, problem: string, receipt: string): string | undefined {
+function finishMessage(decision: StopDecision, cap: number, { exit, limited, markdown, problem }: Verified, receipt: string): string | undefined {
   if (decision === "give_up") {
     return `Tesota: a check still failed after the agent was sent back ${cap} times in a row, so it was let finish. Receipt: ${receipt}`;
   }
+  if (limited) {
+    return `Tesota: verification didn't finish within the stop's ${verificationLimitMs / 60_000} minutes, so the change is not verified. Receipt: ${receipt}`;
+  }
+  if (exit === 1) return `Tesota: a check failed that fails without the change too, so the agent was let finish. Receipt: ${receipt}`;
   if (exit === 4) return `Tesota: ${/Evidence standing: (\w+)/u.exec(markdown)?.[1] ?? "incomplete"}, with findings for a reviewer. Receipt: ${receipt}`;
   if (exit === 0 || problem.startsWith("Nothing differs")) return undefined;
   return `Tesota could not verify the change: ${problem.trim().split("\n").at(-1) ?? `tesota verify exited ${exit}`}`;
@@ -182,26 +234,32 @@ function finishMessage(decision: StopDecision, cap: number, exit: number, markdo
 
 /** The Stop hook: verify against the session's base, decide (`stopDecision`), save the count, and write the decision. */
 async function stopHook(root: string, head: string, ref: string, read: HookInput, cap: number, state: SessionState | undefined,
-  files: SessionFiles, write: Output, signal: AbortSignal | undefined): Promise<void> {
+  files: SessionFiles, write: Output, signal: AbortSignal | undefined, limitMs: number): Promise<void> {
   // A session that started before the hook was installed verifies against the commit it finds now.
   const base = state === undefined ? head : await sessionBase(root, state, ref);
   const current = await fingerprint(root, base);
-  const { exit, markdown, problem } = await verification(root, base, current, state, files, signal);
+  const verified = await verification(root, base, current, state, files, signal, limitMs);
+  const { exit, failed, markdown } = verified;
   const blocks = state?.blocks ?? 0;
-  const decision = stopDecision(exit, read.continuing, blocks, cap);
-  saveState(files, { base, ref, blocks: stopBlocks(decision, read.continuing, blocks), ...current === undefined ? {} : { fingerprint: current }, exit });
+  const decision = stopDecision(failed, read.continuing, blocks, cap);
+  saveState(files, { base, ref, blocks: stopBlocks(decision, read.continuing, blocks),
+    ...current === undefined ? {} : { fingerprint: current }, exit, failed });
   if (decision === "block") {
     const shown = markdown.length > reasonLimit ? `${markdown.slice(0, reasonLimit)}\n…` : markdown;
     write.out(`${JSON.stringify({ decision: "block",
       reason: `A check failed in tesota verify. Fix the change so it passes, then finish. Receipt: ${files.receipt}\n\n${shown}` })}\n`);
     return;
   }
-  const message = finishMessage(decision, cap, exit, markdown, problem, files.receipt);
+  const message = finishMessage(decision, cap, verified, files.receipt);
   if (message !== undefined) write.out(`${JSON.stringify({ systemMessage: message })}\n`);
 }
 
-/** `tesota hook` in `cwd`, reading the hook's input with `input`: writes the decision and returns the exit code. */
-export async function hookCommand(args: readonly string[], cwd: string, write: Output, input: () => Promise<string>, signal?: AbortSignal): Promise<number> {
+/**
+ * `tesota hook` in `cwd`, reading the hook's input with `input`: writes the
+ * decision and returns the exit code. A stop verifies for at most `limitMs`.
+ */
+export async function hookCommand(args: readonly string[], cwd: string, write: Output, input: () => Promise<string>, signal?: AbortSignal,
+  limitMs: number = verificationLimitMs): Promise<number> {
   const options = parsed(args);
   if (typeof options === "string") {
     write.error(`${options}\n${hookUsage}`);
@@ -226,7 +284,7 @@ export async function hookCommand(args: readonly string[], cwd: string, write: O
   const files = { folder, state: join(folder, `${read.sessionId}.json`), receipt: join(folder, `${read.sessionId}.md`) };
   const state = readState(files.state);
   if (options.event === "stop") {
-    await stopHook(root, head, ref, read, options.cap, state, files, write, signal);
+    await stopHook(root, head, ref, read, options.cap, state, files, write, signal, limitMs);
     return 0;
   }
   // A resumed or compacted session starts again; its base stays the commit it first started at.

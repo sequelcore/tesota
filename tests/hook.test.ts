@@ -1,8 +1,10 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { commit, git, head, repository, useSettleHarness, write } from "./settle-harness.js";
+import { hookCommand } from "../src/hook.js";
+import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
+import { commit, folder, git, head, repository, useSettleHarness, write } from "./settle-harness.js";
 
 useSettleHarness();
 
@@ -18,11 +20,19 @@ async function hook(root: string, input: unknown, ...args: string[]): Promise<{ 
 const math = (body: string): string => `export const add = (a: number, b: number): number => ${body};\n`;
 const addTest = "import { expect, test } from \"bun:test\";\nimport { add } from \"./math\";\n\ntest(\"adds\", () => { expect(add(1, 2)).toBe(3); });\n";
 
-/** A Bun project with Git's user.email set, so a receipt names who is accountable. */
-function project(): string {
-  const root = repository({ "math.ts": math("a - b"), "package.json": JSON.stringify({ name: "math", private: true, scripts: { test: "bun test" } }) });
+/** A test that passes, so `bun test` passes on the base and a test failing with the change is the change's. */
+const passing = "import { test } from \"bun:test\";\n\ntest(\"runs\", () => {});\n";
+
+/** A Bun project with Git's user.email set, so a receipt names who is accountable; `bun test` passes on its base unless `tested` is false. */
+function project(tested = true): string {
+  const root = repository({ "math.ts": math("a - b"), "package.json": JSON.stringify({ name: "math", private: true, scripts: { test: "bun test" } }),
+    ...tested ? { "base.test.ts": passing } : {} });
   git(root, "config", "user.email", "dev@example.com");
   return root;
+}
+
+function alive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
 const session = (root: string, stopHookActive = false) => ({ session_id: "s-1", cwd: root, hook_event_name: "Stop", stop_hook_active: stopHookActive });
@@ -48,7 +58,7 @@ it("sends the agent back while a check fails, three times in a row, then lets it
 }, 120_000);
 
 it("verifies again after a failure, so a fix outside the change lets the agent finish", async () => {
-  const root = repository({ "math.ts": math("a + b"), ".gitignore": "ready.txt\n",
+  const root = repository({ "math.ts": math("a + b"), ".gitignore": "ready.txt\n", "base.test.ts": passing,
     "package.json": JSON.stringify({ name: "math", private: true, scripts: { test: "bun test" } }) });
   git(root, "config", "user.email", "dev@example.com");
   await hook(root, { session_id: "s-1", cwd: root }, "session-start");
@@ -62,6 +72,53 @@ it("verifies again after a failure, so a fix outside the change lets the agent f
   expect(second.code).toBe(0);
   expect(second.out).not.toContain("\"decision\"");
   expect(second.out).not.toContain("still failed");
+}, 120_000);
+
+it("lets the agent finish when a check fails on the base too, tells the user, and doesn't verify the same change again", async () => {
+  // `bun test` fails with no test file, on the base as with the change, and writes no report to tell which tests fail.
+  const root = project(false);
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  write(root, { "notes.md": "# Notes\n" });
+  const first = await hook(root, session(root), "stop");
+  const shown = JSON.parse(first.out) as { decision?: string; systemMessage?: string };
+  expect(shown.decision).toBeUndefined();
+  const receipt = join(root, ".git", "tesota", "claude-code", "s-1.md");
+  expect(shown.systemMessage).toContain(receipt);
+  expect(readFileSync(receipt, "utf8")).toContain("## Tesota receipt");
+  const written = statSync(receipt).mtimeMs;
+  expect(JSON.parse((await hook(root, session(root), "stop")).out)).toMatchObject({ systemMessage: shown.systemMessage });
+  expect(statSync(receipt).mtimeMs).toBe(written);
+}, 120_000);
+
+it("stops verifying at its time limit and lets the agent finish, telling the user the change is not verified", async () => {
+  const pid = join(folder(), "pid").replaceAll("\\", "/");
+  const root = repository({ "math.ts": math("a + b"), "package.json": JSON.stringify({ name: "math", private: true,
+    scripts: { test: `node -e "require('node:fs').writeFileSync('${pid}', process.pid + ' ' + process.ppid); setTimeout(function(){}, 600000)"` } }) });
+  git(root, "config", "user.email", "dev@example.com");
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  write(root, { "math.ts": math("b + a") });
+  const limit = 10_000;
+  let out = "";
+  const begun = performance.now();
+  try {
+    const code = await hookCommand(["claude-code", "stop"], root, { out: (text) => { out += text; }, error: () => undefined },
+      async () => JSON.stringify(session(root)), undefined, limit);
+    expect(code).toBe(0);
+    // The check was still running at the limit; the stop then settles within its own bounds: the inventory's limit and a margin.
+    expect(existsSync(pid)).toBe(true);
+    expect(performance.now() - begun).toBeLessThan(limit + STOP_INVENTORY_TIME_LIMIT_MS + 15_000);
+    const shown = JSON.parse(out) as { decision?: string; systemMessage?: string };
+    expect(shown.decision).toBeUndefined();
+    expect(shown.systemMessage).toContain(join(root, ".git", "tesota", "claude-code", "s-1.md"));
+  } finally {
+    // Under Node, which has no Windows job, a stop reaches only the process tree whose parents Git's bash kept:
+    // the check and the shell npm started it in can outlive it, holding the folder.
+    const left = existsSync(pid) ? readFileSync(pid, "utf8").split(" ").map(Number) : [];
+    for (const id of left) { try { process.kill(id, "SIGKILL"); } catch { /* gone */ } }
+    for (const end = Date.now() + 5_000; left.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
+    // Windows can release a stopped process's working folder a little after it ends.
+    rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
+  }
 }, 120_000);
 
 it("lets the agent finish silently once the change verifies, and when nothing changed", async () => {
@@ -140,4 +197,6 @@ it("ships the Claude Code plugin at Tesota's own version, running the hooks this
   const { hooks } = read("plugin/hooks/hooks.json") as { hooks: Record<string, { hooks: { command: string }[] }[]> };
   expect(Object.fromEntries(Object.entries(hooks).map(([event, groups]) => [event, groups.flatMap((group) => group.hooks.map(({ command }) => command))])))
     .toEqual({ SessionStart: ["tesota hook claude-code session-start"], Stop: ["tesota hook claude-code stop"] });
+  // Claude Code shows a hook's statusMessage while it runs, so the user sees the stop is verifying.
+  expect(hooks["Stop"]?.flatMap((group) => group.hooks.map((one) => (one as { statusMessage?: string }).statusMessage))).toEqual([expect.any(String)]);
 });

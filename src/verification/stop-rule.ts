@@ -1,34 +1,52 @@
 /**
- * Whether an agent may finish its turn, from how `tesota verify` ended
- * (`verifyExit`): `block` sends it back to work only when a check failed
- * (exit 1) and it has been sent back fewer than `cap` times in a row;
- * `give_up` lets it finish at that limit, so an agent that cannot fix the
- * failure doesn't loop; any other exit lets it finish (`allow`): verified,
- * findings for a reviewer, nothing verified, a usage error or a stop. A stop
+ * Whether an agent may finish its turn, from whether verification found a
+ * check failing that the change caused (`failed`, `failureSendsBack`):
+ * `block` sends it back to work only then, and only while it has been sent
+ * back fewer than `cap` times in a row; `give_up` lets it finish at that
+ * limit, so an agent that cannot fix the failure doesn't loop; anything else
+ * lets it finish (`allow`): verified, findings for a reviewer, a failure the
+ * base has too, nothing verified, verification that didn't finish. A stop
  * that no hook forced (`continuing` false) counts from none, whatever
  * `blocks` holds.
  */
 export type StopDecision = "allow" | "block" | "give_up";
 
 //@ requires blocks >= 0 && cap >= 0
-//@ ensures \result === "block" <==> (exit === 1 && (continuing ? blocks : 0) < cap)
-//@ ensures \result === "give_up" <==> (exit === 1 && (continuing ? blocks : 0) >= cap)
-//@ ensures \result === "allow" <==> exit !== 1
-export function stopDecision(exit: number, continuing: boolean, blocks: number, cap: number): StopDecision {
-  if (exit !== 1) return "allow";
+//@ ensures \result === "block" <==> (failed && (continuing ? blocks : 0) < cap)
+//@ ensures \result === "give_up" <==> (failed && (continuing ? blocks : 0) >= cap)
+//@ ensures \result === "allow" <==> !failed
+export function stopDecision(failed: boolean, continuing: boolean, blocks: number, cap: number): StopDecision {
+  if (!failed) return "allow";
   const sent = continuing ? blocks : 0;
   return sent < cap ? "block" : "give_up";
 }
 
 /**
+ * Whether a command that failed with the change sends the agent back: when
+ * a test fails only with the change (`introduced`, `checkOrigin`), or when
+ * nothing shows the command failing without the change, as when its base
+ * run passed or could not run. A command that fails, or runs past its
+ * limit, on the base too (`failsOnBase`), with no test pinned on the
+ * change, doesn't: the agent can't fix in its change what the change didn't
+ * break.
+ */
+//@ ensures \result <==> (introduced || !failsOnBase)
+export function failureSendsBack(introduced: boolean, failsOnBase: boolean): boolean {
+  return introduced || !failsOnBase;
+}
+
+/**
  * Whether a stop reuses the last verification instead of verifying again:
  * only when the change is the same as then (`sameChange`) and that
- * verification didn't fail (exit 1). A failure is verified again, so a fix
- * outside the change, such as installing what a check needs, is seen.
+ * verification found no check failing that the change caused
+ * (`lastFailed`). Such a failure is verified again, so a fix outside the
+ * change, such as installing what a check needs, is seen; anything else
+ * stands until the change does, so a failure the base has too costs one
+ * verification, not one at every stop.
  */
-//@ ensures \result <==> (sameChange && lastExit !== 1)
-export function reusesVerification(sameChange: boolean, lastExit: number): boolean {
-  return sameChange && lastExit !== 1;
+//@ ensures \result <==> (sameChange && !lastFailed)
+export function reusesVerification(sameChange: boolean, lastFailed: boolean): boolean {
+  return sameChange && !lastFailed;
 }
 
 /** The blocks in a row after `decision`: one more than before a block, counted as `stopDecision` counts them; none after anything else. */
