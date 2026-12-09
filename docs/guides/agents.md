@@ -19,8 +19,8 @@ The plugin adds two hooks, both running `tesota hook claude-code`:
   with. After a switch to another branch, or a rebase that leaves the base
   out of `HEAD`'s history, a stop verifies against the commit the branch
   started from: the newest on its first-parent history that another
-  branch, tag or remote ref also holds, the remote branch it pushes to
-  aside. When no other ref holds one, as after renaming a repository's only
+  branch, tag or remote ref also holds, the branch's own copies on its
+  remotes aside. When no other ref holds one, as after renaming a repository's only
   branch, the stop doesn't verify and says so.
 - **Stop** runs when the agent finishes a turn. Unless it can reuse the
   last verification, as below, it runs `tesota verify` against the base,

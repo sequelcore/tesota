@@ -120,19 +120,41 @@ async function headRef(root: string): Promise<string | undefined> {
 }
 
 /**
+ * The refs that `ref` becomes under each remote's fetch refspecs
+ * (`remote.<name>.fetch`): the branch's own remote-tracking copy on each
+ * remote, however it was pushed. Undefined when Git can't list them.
+ */
+async function ownCopies(root: string, ref: string): Promise<string[] | undefined> {
+  const config = await git(root, ["config", "--list"]);
+  if (config === undefined) return undefined;
+  const copies: string[] = [];
+  for (const [, spec = ""] of config.split("\n").map((line) => /^remote\..+\.fetch=(.*)$/u.exec(line.trim()) ?? [])) {
+    // A negative refspec (^) only narrows what is fetched; a refspec without a destination maps to no ref.
+    const [source = "", destination] = spec.replace(/^\+/u, "").split(":");
+    if (source.startsWith("^") || destination === undefined || destination === "") continue;
+    const [before = "", after] = source.split("*");
+    if (after === undefined) { if (source === ref) copies.push(destination); continue; }
+    if (ref.length >= before.length + after.length && ref.startsWith(before) && ref.endsWith(after)) {
+      copies.push(destination.replace("*", ref.slice(before.length, ref.length - after.length)));
+    }
+  }
+  return copies;
+}
+
+/**
  * Where the branch `ref` names began: the parent of the oldest commit on
  * `HEAD`'s first-parent history that no other branch, tag or remote ref
- * holds, aside from the remote branch it pushes to (`@{push}`), its own
- * copy; `HEAD` itself when another ref holds it. Its upstream counts as
- * another ref, since a branch made from a remote branch builds on it.
- * Undefined when Git can't tell, or no other ref holds a commit of it.
+ * holds, aside from the branch's own copies on its remotes (`ownCopies`);
+ * `HEAD` itself when another ref holds it. Its upstream counts as another
+ * ref when it is another branch, since a branch made from a remote branch
+ * builds on it. Undefined when Git can't tell, or no other ref holds a
+ * commit of it.
  */
 async function forkPoint(root: string, ref: string): Promise<string | undefined> {
-  // Git can't name a destination for some branches, such as one whose upstream has another name under push.default simple.
-  const pushed = ref.startsWith("refs/heads/") ? (await git(root, ["rev-parse", "--symbolic-full-name", "@{push}"]))?.trim() : undefined;
+  const copies = await ownCopies(root, ref);
   const refs = await git(root, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
-  if (refs === undefined) return undefined;
-  const others = refs.split("\n").filter((name) => name !== "" && name !== ref && name !== pushed);
+  if (copies === undefined || refs === undefined) return undefined;
+  const others = refs.split("\n").filter((name) => name !== "" && name !== ref && !copies.includes(name));
   // Excluded on stdin, which --not would not reach, so no number of refs overflows the command line.
   const own = await git(root, ["rev-list", "--first-parent", "--parents", "HEAD", "--stdin"], others.map((name) => `^${name}\n`).join(""));
   if (own === undefined) return undefined;

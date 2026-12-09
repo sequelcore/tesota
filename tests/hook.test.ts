@@ -187,9 +187,10 @@ function receiptBase(root: string): string {
   return /changes from `([0-9a-f]+)`/u.exec(readFileSync(join(root, ".git", "tesota", "claude-code", "s-1.md"), "utf8"))?.[1] ?? "";
 }
 
-it("verifies a branch made from a remote branch, with no local branch of that name, against the commit it started from", async () => {
+it.each(["simple", "upstream"])("verifies a branch made from a remote branch, with no local branch of that name, against the commit it started from (push.default %s)", async (pushDefault) => {
   const root = project();
   withOrigin(root);
+  git(root, "config", "push.default", pushDefault);
   await hook(root, { session_id: "s-1", cwd: root }, "session-start");
   git(root, "checkout", "-q", "-b", "dev");
   write(root, { "other.ts": "export const other = 1;\n" });
@@ -206,15 +207,18 @@ it("verifies a branch made from a remote branch, with no local branch of that na
   expect(receiptBase(root)).toBe(forked.slice(0, 12));
 }, 120_000);
 
-it("keeps the session's commits in the change after the branch is pushed to its own remote branch", async () => {
+it.each([["simple", ["-u", "origin", "topic"]], ["simple", ["origin", "topic"]], ["nothing", ["origin", "topic"]]])(
+  "keeps the session's commits in the change after the branch is pushed to its own remote branch (push.default %s, git push %j)",
+  async (pushDefault, push) => {
   const root = project();
   withOrigin(root);
+  git(root, "config", "push.default", pushDefault);
   const started = head(root);
   await hook(root, { session_id: "s-1", cwd: root }, "session-start");
   git(root, "checkout", "-q", "-b", "topic");
   write(root, { "notes.md": "# Notes\n" });
   commit(root, "the session's change");
-  git(root, "push", "-q", "-u", "origin", "topic");
+  git(root, "push", "-q", ...push);
   await hook(root, session(root), "stop");
   expect(receiptBase(root)).toBe(started.slice(0, 12));
 }, 120_000);
@@ -259,7 +263,21 @@ it("tells the user, without blocking, when it could not verify", async () => {
   write(root, { "math.ts": math("a + b") });
   const { code, out } = await hook(root, session(root), "stop");
   expect(code).toBe(0);
-  expect((JSON.parse(out) as { systemMessage: string }).systemMessage).toContain("could not verify");
+  // tesota verify exits 3 here; the user reads why, never an empty reason.
+  expect((JSON.parse(out) as { systemMessage: string }).systemMessage).toMatch(/could not verify the change: \S/u);
+}, 120_000);
+
+it("names how verification ended when it stopped without saying why", async () => {
+  const root = project();
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  write(root, { "math.ts": math("a + b") });
+  // The hook's own process is stopped before verification starts: tesota verify exits 130 and prints no reason.
+  const stopped = new AbortController();
+  stopped.abort();
+  let out = "";
+  expect(await hookCommand(["claude-code", "stop"], root, { out: (text) => { out += text; }, error: () => undefined },
+    async () => JSON.stringify(session(root)), stopped.signal)).toBe(0);
+  expect((JSON.parse(out) as { systemMessage: string }).systemMessage).toMatch(/could not verify the change: \S/u);
 }, 120_000);
 
 it("refuses input it cannot trust, as a hook failure that blocks nothing", async () => {
