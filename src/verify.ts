@@ -8,7 +8,7 @@ import { git } from "./git.js";
 import { checksFile } from "./project-checks.js";
 import { suggestChecks } from "./projects.js";
 import { receiptMarkdown, receiptStatement, subjectOf } from "./pull-request-receipt.js";
-import { receiptStanding } from "./receipt.js";
+import { type Receipt, receiptStanding } from "./receipt.js";
 import { settleDiff } from "./settle.js";
 import { statementResult, verifyExit } from "./verification/verdict-rule.js";
 
@@ -62,8 +62,12 @@ function parsed(args: readonly string[]): Parsed | string {
   }
 }
 
-/** `tesota verify` in `cwd`: writes the receipt and returns the exit code; `signal` stops verification. */
-export async function verifyCommand(args: readonly string[], cwd: string, write: Output, signal?: AbortSignal): Promise<number> {
+/**
+ * `tesota verify` in `cwd`: writes the receipt and returns the exit code;
+ * `signal` stops verification, and `settled` receives the receipt it wrote.
+ */
+export async function verifyCommand(args: readonly string[], cwd: string, write: Output, signal?: AbortSignal,
+  settled?: (receipt: Receipt) => void): Promise<number> {
   const options = parsed(args);
   if (typeof options === "string") {
     write.error(`${options}\n${verifyUsage}`);
@@ -102,6 +106,7 @@ export async function verifyCommand(args: readonly string[], cwd: string, write:
     }
   }
   write.out(options.json ? statement : `${receiptMarkdown(receipt, subject)}\n`);
+  settled?.(receipt);
   if (signal?.aborted === true) return exit.interrupted;
   return verifyExit(stopped, standing);
 }

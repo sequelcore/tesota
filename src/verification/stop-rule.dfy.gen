@@ -2,11 +2,11 @@
 
 datatype StopDecision = allow | block | give_up
 
-function stopDecision(exit: int, continuing: bool, blocks: int, cap: int): StopDecision
+function stopDecision(failed: bool, continuing: bool, blocks: int, cap: int): StopDecision
   requires (blocks >= 0)
   requires (cap >= 0)
 {
-  if (exit != 1) then
+  if !(failed) then
     StopDecision.allow
   else
     var sent := (if continuing then blocks else 0);
@@ -16,22 +16,32 @@ function stopDecision(exit: int, continuing: bool, blocks: int, cap: int): StopD
       StopDecision.give_up
 }
 
-lemma stopDecision_ensures(exit: int, continuing: bool, blocks: int, cap: int)
+lemma stopDecision_ensures(failed: bool, continuing: bool, blocks: int, cap: int)
   requires (blocks >= 0)
   requires (cap >= 0)
-  ensures (stopDecision(exit, continuing, blocks, cap).block? <==> ((exit == 1) && ((if continuing then blocks else 0) < cap)))
-  ensures (stopDecision(exit, continuing, blocks, cap).give_up? <==> ((exit == 1) && ((if continuing then blocks else 0) >= cap)))
-  ensures (stopDecision(exit, continuing, blocks, cap).allow? <==> (exit != 1))
+  ensures (stopDecision(failed, continuing, blocks, cap).block? <==> (failed && ((if continuing then blocks else 0) < cap)))
+  ensures (stopDecision(failed, continuing, blocks, cap).give_up? <==> (failed && ((if continuing then blocks else 0) >= cap)))
+  ensures (stopDecision(failed, continuing, blocks, cap).allow? <==> !(failed))
 {
 }
 
-function reusesVerification(sameChange: bool, lastExit: int): bool
+function failureSendsBack(introduced: bool, failsOnBase: bool): bool
 {
-  (sameChange && (lastExit != 1))
+  (introduced || !(failsOnBase))
 }
 
-lemma reusesVerification_ensures(sameChange: bool, lastExit: int)
-  ensures (reusesVerification(sameChange, lastExit) <==> (sameChange && (lastExit != 1)))
+lemma failureSendsBack_ensures(introduced: bool, failsOnBase: bool)
+  ensures (failureSendsBack(introduced, failsOnBase) <==> (introduced || !(failsOnBase)))
+{
+}
+
+function reusesVerification(sameChange: bool, lastExit: int, lastFailed: bool): bool
+{
+  (sameChange && (((lastExit == 0) || (lastExit == 4)) || ((lastExit == 1) && !(lastFailed))))
+}
+
+lemma reusesVerification_ensures(sameChange: bool, lastExit: int, lastFailed: bool)
+  ensures (reusesVerification(sameChange, lastExit, lastFailed) <==> (sameChange && (((lastExit == 0) || (lastExit == 4)) || ((lastExit == 1) && !(lastFailed)))))
 {
 }
 
@@ -48,5 +58,15 @@ lemma stopBlocks_ensures(decision: StopDecision, continuing: bool, blocks: int)
   requires (blocks >= 0)
   ensures (decision.block? ==> (stopBlocks(decision, continuing, blocks) == ((if continuing then blocks else 0) + 1)))
   ensures ((!decision.block?) ==> (stopBlocks(decision, continuing, blocks) == 0))
+{
+}
+
+function keepsSessionBase(sameRef: bool, inHistory: bool): bool
+{
+  (sameRef && inHistory)
+}
+
+lemma keepsSessionBase_ensures(sameRef: bool, inHistory: bool)
+  ensures (keepsSessionBase(sameRef, inHistory) <==> (sameRef && inHistory))
 {
 }

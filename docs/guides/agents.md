@@ -14,31 +14,46 @@ from Claude Code:
 
 The plugin adds two hooks, both running `tesota hook claude-code`:
 
-- **Session start** records the commit `HEAD` names as the session's base.
-  A resumed or compacted session keeps the base it started with.
-- **Stop** runs when the agent finishes a turn. If the checkout changed
-  since the last verification, or that verification failed, it runs
-  `tesota verify` against the base, committed changes and uncommitted alike.
+- **Session start** records the commit `HEAD` names as the session's base,
+  and the branch. A resumed or compacted session keeps the base it started
+  with. After a switch to another branch, or a rebase that leaves the base
+  out of `HEAD`'s history, a stop verifies against the commit the branch
+  started from: the newest on its first-parent history that another
+  branch, tag or remote ref also holds, the branch's own copies on its
+  remotes aside. When no other ref holds one, as after renaming a repository's only
+  branch, the stop doesn't verify and says so.
+- **Stop** runs when the agent finishes a turn. Unless it can reuse the
+  last verification, as below, it runs `tesota verify` against the base,
+  committed changes and uncommitted alike, for at most 29 minutes. Claude
+  Code shows that Tesota is verifying while it runs.
 
 | What verification found | What the agent does |
 | --- | --- |
-| A check failed | It goes back to work, with the receipt as the reason |
-| A check still failed after 3 times back in a row | It finishes, and you see a message with the receipt's path |
+| A check failed that the change caused | It goes back to work, with the receipt as the reason |
+| That check still failed after 3 times back in a row | It finishes, and you see a message with the receipt's path |
+| A check failed that fails on the base too | It finishes, and you see a message with the receipt's path |
+| Verification ran past 29 minutes | It finishes, and you see that the change is not verified |
 | Findings for a reviewer | It finishes, and you see the standing and the receipt's path |
 | Tesota couldn't verify, such as without Git's `user.email` | It finishes, and you see why |
 | Verified, or nothing changed | It finishes |
 
 The count of times back starts again with each of your messages. Only a
-failed check sends the agent back: a finding is for you to judge, and an
-agent that loops on one only spends tokens. A user interrupt runs no hook.
+failed check the change caused sends the agent back: a command that also
+fails on the base, with no test failing only with the change, is a failure
+the agent can't fix in its change, and a finding is for you to judge; an
+agent that loops on either only spends tokens. A failing proof or model
+always sends it back. A user interrupt runs no hook.
 
 The receipt and the session's state live in the Git folder, under
 `tesota/claude-code/`, so nothing lands in the project.
 
-Verification can take minutes, and the hook allows 30 of them. A turn that
-changed nothing since the last verification reuses its result, unless it
-failed: a failure is verified again, so a fix outside the change, such as
-installing what a check needs, lets the agent finish.
+Verification can take minutes. The hook stops it after 29, inside the
+hook's 30-minute timeout, so you're told instead of the hook being cut off.
+A turn that changed nothing since the last verification reuses its result
+when that verification finished and sent nothing back. A failure the change
+caused is verified again, so a fix outside the change, such as installing
+what a check needs, lets the agent finish; so is a verification that didn't
+finish or couldn't run.
 
 ### Writing proofs
 
