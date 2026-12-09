@@ -50,3 +50,13 @@ lemma stopBlocks_ensures(decision: StopDecision, continuing: bool, blocks: int)
   ensures ((!decision.block?) ==> (stopBlocks(decision, continuing, blocks) == 0))
 {
 }
+
+function keepsSessionBase(sameRef: bool, inHistory: bool): bool
+{
+  (sameRef && inHistory)
+}
+
+lemma keepsSessionBase_ensures(sameRef: bool, inHistory: bool)
+  ensures (keepsSessionBase(sameRef, inHistory) <==> (sameRef && inHistory))
+{
+}

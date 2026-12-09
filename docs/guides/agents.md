@@ -14,8 +14,12 @@ from Claude Code:
 
 The plugin adds two hooks, both running `tesota hook claude-code`:
 
-- **Session start** records the commit `HEAD` names as the session's base.
-  A resumed or compacted session keeps the base it started with.
+- **Session start** records the commit `HEAD` names as the session's base,
+  and the branch. A resumed or compacted session keeps the base it started
+  with. After a switch to another branch, or a rebase that leaves the base
+  out of `HEAD`'s history, a stop verifies against the commit the branch
+  started from: the newest on its first-parent history that another
+  branch, tag or remote ref also holds.
 - **Stop** runs when the agent finishes a turn. If the checkout changed
   since the last verification, or that verification failed, it runs
   `tesota verify` against the base, committed changes and uncommitted alike.

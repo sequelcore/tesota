@@ -39,3 +39,16 @@ export function stopBlocks(decision: StopDecision, continuing: boolean, blocks: 
   if (decision !== "block") return 0;
   return (continuing ? blocks : 0) + 1;
 }
+
+/**
+ * Whether a stop verifies against the base its session started with: only
+ * while `HEAD` names the ref it named then (`sameRef`) and that base is
+ * still in `HEAD`'s history (`inHistory`). After a switch to another
+ * branch, or a rebase that left the base behind, the base's distance from
+ * `HEAD` holds other people's commits, so the stop looks for where the
+ * branch began instead.
+ */
+//@ ensures \result <==> (sameRef && inHistory)
+export function keepsSessionBase(sameRef: boolean, inHistory: boolean): boolean {
+  return sameRef && inHistory;
+}

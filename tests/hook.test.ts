@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { git, repository, useSettleHarness, write } from "./settle-harness.js";
+import { commit, git, head, repository, useSettleHarness, write } from "./settle-harness.js";
 
 useSettleHarness();
 
@@ -86,6 +86,23 @@ it("keeps the session's first base when the session starts again, as on resume o
   await hook(root, { session_id: "s-1", cwd: root, source: "resume" }, "session-start");
   // The committed change still differs from the base the session started at, so its failing test sends the agent back.
   expect(JSON.parse((await hook(root, session(root), "stop")).out)).toMatchObject({ decision: "block" });
+}, 120_000);
+
+it("verifies a branch the session switched to against the commit that branch started from", async () => {
+  const root = project();
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  // Someone else's branch, with a commit the session's first commit lacks.
+  git(root, "checkout", "-q", "-b", "other");
+  write(root, { "other.ts": "export const other = 1;\n" });
+  commit(root, "other work");
+  const forked = head(root);
+  git(root, "checkout", "-q", "-b", "topic");
+  write(root, { "notes.md": "# Notes\n" });
+  commit(root, "the session's change");
+  await hook(root, session(root), "stop");
+  const receipt = readFileSync(join(root, ".git", "tesota", "claude-code", "s-1.md"), "utf8");
+  expect(receipt).toContain(`changes from \`${forked.slice(0, 12)}\``);
+  expect(receipt).not.toContain("other.ts");
 }, 120_000);
 
 it("tells the user, without blocking, when it could not verify", async () => {

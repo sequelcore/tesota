@@ -5,14 +5,16 @@ import { parseArgs } from "node:util";
 import { git } from "./git.js";
 import { parseJson } from "./json.js";
 import { type Output, verifyCommand } from "./verify.js";
-import { reusesVerification, type StopDecision, stopBlocks, stopDecision } from "./verification/stop-rule.js";
+import { keepsSessionBase, reusesVerification, type StopDecision, stopBlocks, stopDecision } from "./verification/stop-rule.js";
 
 /**
  * `tesota hook claude-code <session-start|stop>`: Claude Code's hooks. Session
- * start records the commit `HEAD` names as the session's base; stop verifies
- * the checkout against it and sends the agent back while a check fails
- * (`stopDecision`). The input is the hook's JSON on stdin; state lives in the
- * Git folder, one file per session, so nothing lands in the project.
+ * start records the commit `HEAD` names as the session's base, and the ref
+ * it names; stop verifies the checkout against that base, or against where
+ * the branch began once the session left it (`keepsSessionBase`), and sends
+ * the agent back while a check fails (`stopDecision`). The input is the
+ * hook's JSON on stdin; state lives in the Git folder, one file per session,
+ * so nothing lands in the project.
  */
 
 export const hookUsage = "Usage: tesota hook claude-code <session-start|stop> [--cap <n>]\n";
@@ -20,7 +22,8 @@ export const hookUsage = "Usage: tesota hook claude-code <session-start|stop> [-
 const help = `${hookUsage}
 Claude Code's hooks, as the Tesota plugin installs them. session-start
 records the commit HEAD names as the session's base. stop verifies the
-checkout against it when it changed since the last verification or that
+checkout against it, or, once the session switched branches or the base
+left HEAD's history, against the commit the branch started from, when it changed since the last verification or that
 verification failed, and sends the agent back to work while a check fails,
 at most --cap times in a row (default 3). Any other outcome lets it finish; a receipt with findings for a
 reviewer, or one Tesota could not write, is shown to the user.
@@ -35,8 +38,8 @@ const reasonLimit = 6000;
 
 interface HookInput { readonly sessionId: string; readonly cwd: string | undefined; readonly continuing: boolean }
 
-/** A session's state: its base, the blocks in a row, and the last verification's fingerprint and exit. */
-interface SessionState { readonly base: string; readonly blocks: number; readonly fingerprint?: string; readonly exit?: number }
+/** A session's state: its base and the ref `HEAD` named then, the blocks in a row, and the last verification's fingerprint and exit. */
+interface SessionState { readonly base: string; readonly ref: string; readonly blocks: number; readonly fingerprint?: string; readonly exit?: number }
 
 type Parsed = { readonly help: true } | { readonly event: "session-start" | "stop"; readonly cap: number };
 
@@ -74,12 +77,50 @@ function readState(file: string): SessionState | undefined {
     const state: unknown = parseJson(readFileSync(file, "utf8"));
     if (typeof state !== "object" || state === null) return undefined;
     const base: unknown = Reflect.get(state, "base");
+    const ref: unknown = Reflect.get(state, "ref");
     const blocks: unknown = Reflect.get(state, "blocks");
     const fingerprint: unknown = Reflect.get(state, "fingerprint");
     const exit: unknown = Reflect.get(state, "exit");
-    if (typeof base !== "string" || typeof blocks !== "number" || !Number.isInteger(blocks) || blocks < 0) return undefined;
-    return { base, blocks, ...typeof fingerprint === "string" ? { fingerprint } : {}, ...typeof exit === "number" ? { exit } : {} };
+    if (typeof base !== "string" || typeof ref !== "string" || typeof blocks !== "number" || !Number.isInteger(blocks) || blocks < 0) return undefined;
+    return { base, ref, blocks, ...typeof fingerprint === "string" ? { fingerprint } : {}, ...typeof exit === "number" ? { exit } : {} };
   } catch { return undefined; }
+}
+
+/** The ref `HEAD` names, such as `refs/heads/main`; `HEAD` when it is detached. */
+async function headRef(root: string): Promise<string | undefined> {
+  return (await git(root, ["rev-parse", "--symbolic-full-name", "HEAD"]))?.trim() || undefined;
+}
+
+/**
+ * Where the branch `ref` names began: the parent of the oldest commit on
+ * `HEAD`'s first-parent history that no other branch, tag or remote ref
+ * holds, the branch's upstream aside; `HEAD` itself when another ref holds
+ * it. Undefined when Git can't tell, or the branch shares no commit with
+ * another ref.
+ */
+async function forkPoint(root: string, ref: string): Promise<string | undefined> {
+  const upstream = ref.startsWith("refs/heads/") ? (await git(root, ["rev-parse", "--symbolic-full-name", "@{upstream}"]))?.trim() : undefined;
+  const refs = await git(root, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
+  if (refs === undefined) return undefined;
+  const others = refs.split("\n").filter((name) => name !== "" && name !== ref && name !== upstream);
+  // Excluded on stdin, which --not would not reach, so no number of refs overflows the command line.
+  const own = await git(root, ["rev-list", "--first-parent", "--parents", "HEAD", "--stdin"], others.map((name) => `^${name}\n`).join(""));
+  if (own === undefined) return undefined;
+  const oldest = own.trim().split("\n").at(-1)?.split(" ") ?? [];
+  if (oldest[0] === undefined || oldest[0] === "") return (await git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))?.trim();
+  return oldest[1];
+}
+
+/**
+ * The base a stop verifies against: the session's while `HEAD` names the
+ * ref it named at session start and the base is still in its history
+ * (`keepsSessionBase`); otherwise where the branch began (`forkPoint`), or
+ * the session's base when Git can't tell.
+ */
+async function sessionBase(root: string, state: SessionState, ref: string): Promise<string> {
+  const ancestor = await git(root, ["merge-base", "--is-ancestor", state.base, "HEAD"]);
+  if (keepsSessionBase(ref === state.ref, ancestor !== undefined)) return state.base;
+  return await forkPoint(root, ref) ?? state.base;
 }
 
 /**
@@ -140,15 +181,15 @@ function finishMessage(decision: StopDecision, cap: number, exit: number, markdo
 }
 
 /** The Stop hook: verify against the session's base, decide (`stopDecision`), save the count, and write the decision. */
-async function stopHook(root: string, head: string, read: HookInput, cap: number, state: SessionState | undefined, files: SessionFiles,
-  write: Output, signal: AbortSignal | undefined): Promise<void> {
+async function stopHook(root: string, head: string, ref: string, read: HookInput, cap: number, state: SessionState | undefined,
+  files: SessionFiles, write: Output, signal: AbortSignal | undefined): Promise<void> {
   // A session that started before the hook was installed verifies against the commit it finds now.
-  const base = state?.base ?? head;
+  const base = state === undefined ? head : await sessionBase(root, state, ref);
   const current = await fingerprint(root, base);
   const { exit, markdown, problem } = await verification(root, base, current, state, files, signal);
   const blocks = state?.blocks ?? 0;
   const decision = stopDecision(exit, read.continuing, blocks, cap);
-  saveState(files, { base, blocks: stopBlocks(decision, read.continuing, blocks), ...current === undefined ? {} : { fingerprint: current }, exit });
+  saveState(files, { base, ref, blocks: stopBlocks(decision, read.continuing, blocks), ...current === undefined ? {} : { fingerprint: current }, exit });
   if (decision === "block") {
     const shown = markdown.length > reasonLimit ? `${markdown.slice(0, reasonLimit)}\n…` : markdown;
     write.out(`${JSON.stringify({ decision: "block",
@@ -178,16 +219,17 @@ export async function hookCommand(args: readonly string[], cwd: string, write: O
   const root = read.cwd ?? cwd;
   const gitDir = (await git(root, ["rev-parse", "--absolute-git-dir"]))?.trim();
   const head = (await git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))?.trim();
+  const ref = await headRef(root);
   // Outside Git, or before a first commit, there is no base to verify against.
-  if (gitDir === undefined || gitDir === "" || head === undefined || head === "") return 0;
+  if (gitDir === undefined || gitDir === "" || head === undefined || head === "" || ref === undefined) return 0;
   const folder = join(gitDir, "tesota", "claude-code");
   const files = { folder, state: join(folder, `${read.sessionId}.json`), receipt: join(folder, `${read.sessionId}.md`) };
   const state = readState(files.state);
   if (options.event === "stop") {
-    await stopHook(root, head, read, options.cap, state, files, write, signal);
+    await stopHook(root, head, ref, read, options.cap, state, files, write, signal);
     return 0;
   }
   // A resumed or compacted session starts again; its base stays the commit it first started at.
-  if (state === undefined) saveState(files, { base: head, blocks: 0 });
+  if (state === undefined) saveState(files, { base: head, ref, blocks: 0 });
   return 0;
 }

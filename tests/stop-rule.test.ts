@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { stopBlocks, stopDecision } from "../src/verification/stop-rule.js";
+import { keepsSessionBase, stopBlocks, stopDecision } from "../src/verification/stop-rule.js";
 
 it("sends the agent back only when a check failed, until it has been sent back cap times in a row", () => {
   expect(stopDecision(1, true, 0, 3)).toBe("block");
@@ -23,4 +23,11 @@ it("counts the blocks in a row: one more after a block, none after anything else
   expect(stopBlocks("block", false, 2)).toBe(1);
   expect(stopBlocks("allow", true, 2)).toBe(0);
   expect(stopBlocks("give_up", true, 3)).toBe(0);
+});
+
+it("keeps the session's base only while HEAD names the same ref and the base is still in its history", () => {
+  expect(keepsSessionBase(true, true)).toBe(true);
+  expect(keepsSessionBase(false, true)).toBe(false);
+  expect(keepsSessionBase(true, false)).toBe(false);
+  expect(keepsSessionBase(false, false)).toBe(false);
 });
