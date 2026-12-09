@@ -10,6 +10,8 @@ import type { StopRecord } from "../src/hook.js";
  * median. Run as a script:
  *
  *     bun scripts/stop-log.ts [--since <date>] [--until <date>] <log>...
+ *
+ * A date without a time, such as 2026-12-08, is local midnight (`periodDate`).
  */
 
 export interface StopSummary {
@@ -66,6 +68,15 @@ function duration(ms: number | undefined): string {
   return ms === undefined ? "none" : `${(ms / 60_000).toFixed(1)} min (${Math.round(ms)} ms)`;
 }
 
+/**
+ * `text` as a date: a date without a time at local midnight, where `Date` would take UTC's; a date and time as `Date` reads
+ * it, local without an offset. Undefined when it is no date.
+ */
+export function periodDate(text: string): Date | undefined {
+  const date = new Date(/^\d{4}-\d\d-\d\d$/u.test(text) ? `${text}T00:00` : text);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 /** The summary as the script prints it. */
 function summaryText({ runs, unreadable, medianMs, p95Ms, outcomes, onlyOther }: StopSummary): string {
   return [`Stop hook runs: ${runs}${unreadable === 0 ? "" : `, and ${unreadable} unreadable lines`}`,
@@ -75,13 +86,13 @@ function summaryText({ runs, unreadable, medianMs, p95Ms, outcomes, onlyOther }:
     ""].join("\n");
 }
 
-const usage = "Usage: bun scripts/stop-log.ts [--since <date>] [--until <date>] <log>...\n";
+const usage = "Usage: bun scripts/stop-log.ts [--since <date>] [--until <date>] <log>...\nA date without a time is local midnight.\n";
 
 if (import.meta.main) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: "string" }, until: { type: "string" } } });
-  const since = values.since === undefined ? undefined : new Date(values.since);
-  const until = values.until === undefined ? undefined : new Date(values.until);
-  if (positionals.length === 0 || [since, until].some((date) => date !== undefined && Number.isNaN(date.getTime()))) {
+  const since = values.since === undefined ? undefined : periodDate(values.since);
+  const until = values.until === undefined ? undefined : periodDate(values.until);
+  if (positionals.length === 0 || (values.since !== undefined && since === undefined) || (values.until !== undefined && until === undefined)) {
     process.stderr.write(usage);
     process.exitCode = 2;
   } else {

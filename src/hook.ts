@@ -217,11 +217,12 @@ function changeFailed(receipt: Receipt): boolean {
 
 /**
  * How a stop's verification ended: `failed` when a check failed that the change caused, `limited` when it ran past `verificationLimitMs`,
- * `reused` when it is the last verification's result, `nothingDiffers` when nothing differed from the base.
+ * `interrupted` when the hook's own process was interrupted, `reused` when it is the last verification's result, `nothingDiffers` when
+ * nothing differed from the base.
  */
 interface Verified {
-  readonly exit: number; readonly failed: boolean; readonly limited: boolean; readonly reused: boolean; readonly nothingDiffers: boolean;
-  readonly markdown: string; readonly problem: string;
+  readonly exit: number; readonly failed: boolean; readonly limited: boolean; readonly interrupted: boolean; readonly reused: boolean;
+  readonly nothingDiffers: boolean; readonly markdown: string; readonly problem: string;
 }
 
 /**
@@ -236,7 +237,7 @@ async function verification(root: string, base: string, current: string | undefi
     && reusesVerification(current === state.fingerprint, state.exit, state.failed)) {
     let markdown = "";
     try { markdown = readFileSync(files.receipt, "utf8"); } catch { /* the receipt went away; the result stands */ }
-    return { exit: state.exit, failed: false, limited: false, reused: true, nothingDiffers: false, markdown, problem: "" };
+    return { exit: state.exit, failed: false, limited: false, interrupted: false, reused: true, nothingDiffers: false, markdown, problem: "" };
   }
   let markdown = "";
   let problem = "";
@@ -250,19 +251,21 @@ async function verification(root: string, base: string, current: string | undefi
       mkdirSync(files.folder, { recursive: true });
       writeFileSync(files.receipt, markdown);
     }
-    return { exit, failed: exit === 1 && failed, limited: limit.signal.aborted, reused: false, nothingDiffers: problem.startsWith("Nothing differs"),
-      markdown, problem };
+    return { exit, failed: exit === 1 && failed, limited: limit.signal.aborted, interrupted: signal?.aborted === true, reused: false,
+      nothingDiffers: problem.startsWith("Nothing differs"), markdown, problem };
   } finally { clearTimeout(timer); }
 }
 
 /** What the user reads when the agent finishes anyway: none when it verified or nothing differed. */
-function finishMessage(decision: StopDecision, cap: number, { exit, limited, nothingDiffers, markdown, problem }: Verified, receipt: string): string | undefined {
+function finishMessage(decision: StopDecision, cap: number, { exit, limited, interrupted, nothingDiffers, markdown, problem }: Verified,
+  receipt: string): string | undefined {
   if (decision === "give_up") {
     return `Tesota: a check still failed after the agent was sent back ${cap} times in a row, so it was let finish. Receipt: ${receipt}`;
   }
   if (limited) {
     return `Tesota: verification didn't finish within the stop's ${verificationLimitMs / 60_000} minutes, so the change is not verified. Receipt: ${receipt}`;
   }
+  if (interrupted) return `Tesota: verification was interrupted, so the change is not verified.${markdown === "" ? "" : ` Receipt: ${receipt}`}`;
   if (exit === 1) return `Tesota: a check failed that fails without the change too, so the agent was let finish. Receipt: ${receipt}`;
   if (exit === 4) return `Tesota: ${/Evidence standing: (\w+)/u.exec(markdown)?.[1] ?? "incomplete"}, with findings for a reviewer. Receipt: ${receipt}`;
   if (exit === 0 || nothingDiffers) return undefined;
@@ -291,7 +294,7 @@ async function stopHook(root: string, head: string, ref: string, read: HookInput
   const decision = stopDecision(failed, read.continuing, state?.blocks ?? 0, cap);
   const blocks = stopBlocks(decision, read.continuing, state?.blocks ?? 0);
   saveState(files, { base, ref, blocks, ...current === undefined ? {} : { fingerprint: current }, exit, failed });
-  const outcome = stopOutcome(verified.reused, decision, verified.limited, exit, verified.nothingDiffers);
+  const outcome = stopOutcome(verified.reused, decision, verified.limited, verified.interrupted, exit, verified.nothingDiffers);
   if (decision === "block") {
     const shown = markdown.length > reasonLimit ? `${markdown.slice(0, reasonLimit)}\n…` : markdown;
     write.out(`${JSON.stringify({ decision: "block",
@@ -305,17 +308,17 @@ async function stopHook(root: string, head: string, ref: string, read: HookInput
 
 /**
  * One stop, as a line of the Stop hook's log (`stops.jsonl`, JSON Lines) beside the sessions' state: when it started, in local
- * time with its offset from UTC; how long it ran until it wrote its decision; how it ended (`stopOutcome`); the paths that
+ * time with its offset from UTC; how long it ran, up to appending this line; how it ended (`stopOutcome`); how many paths
  * differ from the base, as the receipt lists them (`pathsFromBase`), and whether every one counts as other in the receipt's
  * changed lines (`changeCategory`): documentation, configuration, manifests, assets or generated files, never tests or
- * implementation; both null without a base or when Git can't list them; and the blocks in a row after it.
+ * implementation; both null without a base, or when Git can't list them within `logGitLimitMs`; and the blocks in a row after it.
  */
 export interface StopRecord {
   readonly timestamp: string;
   readonly sessionId: string;
   readonly durationMs: number;
   readonly outcome: StopOutcome;
-  readonly changed: readonly string[] | null;
+  readonly changedFiles: number | null;
   readonly onlyOther: boolean | null;
   readonly blocks: number;
 }
@@ -328,12 +331,23 @@ function localTimestamp(date: Date): string {
   return `${local}${offset < 0 ? "-" : "+"}${hours}:${String(Math.abs(offset) % 60).padStart(2, "0")}`;
 }
 
-/** Appends `run` to the log; a log that can't be read from Git or written leaves the stop as it was, its decision already written. */
-async function logStop(root: string, files: SessionFiles, sessionId: string, started: Date, durationMs: number, run: StopRun): Promise<void> {
+/**
+ * How long the log may read Git for what changed, after the decision is written and before the hook exits: Claude Code's
+ * timeout runs until then. Listing 5,619 paths changed across 2,000 commits of a 10,476-file repository took 1.1 seconds.
+ */
+export const logGitLimitMs: number = 5_000;
+
+/**
+ * Appends `run` to the log, with how long the stop ran since `begun` (`performance.now()`), the log's Git included; a log that
+ * can't be written leaves the stop as it was, its decision already written.
+ */
+async function logStop(root: string, files: SessionFiles, sessionId: string, started: Date, begun: number, run: StopRun): Promise<void> {
   try {
-    const changed = run.base === undefined ? undefined : (await pathsFromBase(root, run.base))?.all;
-    const generated = changed === undefined ? new Set<string>() : await generatedPaths(root, changed);
-    const record: StopRecord = { timestamp: localTimestamp(started), sessionId, durationMs, outcome: run.outcome, changed: changed ?? null,
+    const limit = AbortSignal.timeout(logGitLimitMs);
+    const changed = run.base === undefined ? undefined : (await pathsFromBase(root, run.base, limit))?.all;
+    const generated = changed === undefined ? new Set<string>() : await generatedPaths(root, changed, limit);
+    const durationMs = Math.round(performance.now() - begun);
+    const record: StopRecord = { timestamp: localTimestamp(started), sessionId, durationMs, outcome: run.outcome, changedFiles: changed?.length ?? null,
       onlyOther: changed === undefined ? null : changed.length > 0
         && changed.every((path) => changeCategory(isTestPath(path), generated.has(path), isSourcePath(path)) === "other"),
       blocks: run.blocks };
@@ -376,7 +390,7 @@ export async function hookCommand(args: readonly string[], cwd: string, write: O
   const state = readState(files.state);
   if (options.event === "stop") {
     const run = await stopHook(root, head, ref, read, options.cap, state, files, write, signal, limitMs);
-    await logStop(root, files, read.sessionId, started, Math.round(performance.now() - begun), run);
+    await logStop(root, files, read.sessionId, started, begun, run);
     return 0;
   }
   // A resumed or compacted session starts again; its base stays the commit it first started at.

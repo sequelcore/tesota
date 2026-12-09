@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { stopSummary } from "../scripts/stop-log.js";
+import { periodDate, stopSummary } from "../scripts/stop-log.js";
 
 /** A log line as the Stop hook appends it. */
 function line(timestamp: string, durationMs: number, outcome: string, onlyOther: boolean | null = false): string {
-  return JSON.stringify({ timestamp, sessionId: "s-1", durationMs, outcome, changed: onlyOther === null ? null : ["a.md"], onlyOther, blocks: 0 });
+  return JSON.stringify({ timestamp, sessionId: "s-1", durationMs, outcome, changedFiles: onlyOther === null ? null : 1, onlyOther, blocks: 0 });
 }
 
 it("counts the runs, their median and 95th-percentile durations, each outcome, and the runs that changed only other files", () => {
@@ -38,4 +38,11 @@ it("counts lines it cannot read instead of failing, and has no durations without
     JSON.stringify({ timestamp: "2026-12-01T10:00:00.000-08:00", durationMs: -1, outcome: "passed" }), ""].join("\n");
   expect(stopSummary(log)).toEqual({ runs: 0, unreadable: 3, medianMs: undefined, p95Ms: undefined, outcomes: {},
     onlyOther: { runs: 0, medianMs: undefined } });
+});
+
+it("reads a date without a time as local midnight, a date and time as given, and anything else as no date", () => {
+  expect(periodDate("2026-12-08")?.getTime()).toBe(new Date(2026, 11, 8).getTime());
+  expect(periodDate("2026-12-08T08:00:00Z")?.getTime()).toBe(Date.UTC(2026, 11, 8, 8));
+  expect(periodDate("2026-12-08T08:00")?.getTime()).toBe(new Date(2026, 11, 8, 8).getTime());
+  expect(periodDate("last week")).toBeUndefined();
 });
