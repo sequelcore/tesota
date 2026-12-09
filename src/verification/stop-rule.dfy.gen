@@ -35,13 +35,13 @@ lemma failureSendsBack_ensures(introduced: bool, failsOnBase: bool)
 {
 }
 
-function reusesVerification(sameChange: bool, lastFailed: bool): bool
+function reusesVerification(sameChange: bool, lastExit: int, lastFailed: bool): bool
 {
-  (sameChange && !(lastFailed))
+  (sameChange && (((lastExit == 0) || (lastExit == 4)) || ((lastExit == 1) && !(lastFailed))))
 }
 
-lemma reusesVerification_ensures(sameChange: bool, lastFailed: bool)
-  ensures (reusesVerification(sameChange, lastFailed) <==> (sameChange && !(lastFailed)))
+lemma reusesVerification_ensures(sameChange: bool, lastExit: int, lastFailed: bool)
+  ensures (reusesVerification(sameChange, lastExit, lastFailed) <==> (sameChange && (((lastExit == 0) || (lastExit == 4)) || ((lastExit == 1) && !(lastFailed)))))
 {
 }
 

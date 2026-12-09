@@ -23,10 +23,13 @@ it("sends the agent back for a failing command unless it fails on the base too w
   expect(failureSendsBack(false, true)).toBe(false);
 });
 
-it("reuses the last verification only for the same change, and never one that found a failure the change caused", () => {
-  expect(reusesVerification(true, false)).toBe(true);
-  expect(reusesVerification(true, true)).toBe(false);
-  expect(reusesVerification(false, false)).toBe(false);
+it("reuses only a finished verification of the same change that sends nothing back", () => {
+  for (const exit of [0, 4]) expect(reusesVerification(true, exit, false)).toBe(true);
+  expect(reusesVerification(true, 1, false)).toBe(true);
+  expect(reusesVerification(true, 1, true)).toBe(false);
+  // Verification that didn't finish, couldn't run or was misused shows nothing to reuse.
+  for (const exit of [2, 3, 130]) expect(reusesVerification(true, exit, false)).toBe(false);
+  expect(reusesVerification(false, 0, false)).toBe(false);
 });
 
 it("counts the blocks in a row: one more after a block, none after anything else", () => {

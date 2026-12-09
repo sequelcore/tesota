@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { hookCommand } from "../src/hook.js";
+import { hookCommand, verificationLimitMs } from "../src/hook.js";
 import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
 import { commit, folder, git, head, repository, useSettleHarness, write } from "./settle-harness.js";
 
@@ -90,7 +90,7 @@ it("lets the agent finish when a check fails on the base too, tells the user, an
   expect(statSync(receipt).mtimeMs).toBe(written);
 }, 120_000);
 
-it("stops verifying at its time limit and lets the agent finish, telling the user the change is not verified", async () => {
+it("stops verifying at its time limit, lets the agent finish unverified, and verifies again at the next stop", async () => {
   const pid = join(folder(), "pid").replaceAll("\\", "/");
   const root = repository({ "math.ts": math("a + b"), "package.json": JSON.stringify({ name: "math", private: true,
     scripts: { test: `node -e "require('node:fs').writeFileSync('${pid}', process.pid + ' ' + process.ppid); setTimeout(function(){}, 600000)"` } }) });
@@ -98,22 +98,35 @@ it("stops verifying at its time limit and lets the agent finish, telling the use
   await hook(root, { session_id: "s-1", cwd: root }, "session-start");
   write(root, { "math.ts": math("b + a") });
   const limit = 10_000;
-  let out = "";
-  const begun = performance.now();
-  try {
+  const receipt = join(root, ".git", "tesota", "claude-code", "s-1.md");
+  const left: number[] = [];
+  const stop = async (): Promise<{ decision?: string; systemMessage?: string }> => {
+    let out = "";
+    const begun = performance.now();
     const code = await hookCommand(["claude-code", "stop"], root, { out: (text) => { out += text; }, error: () => undefined },
       async () => JSON.stringify(session(root)), undefined, limit);
     expect(code).toBe(0);
     // The check was still running at the limit; the stop then settles within its own bounds: the inventory's limit and a margin.
     expect(existsSync(pid)).toBe(true);
+    left.push(...readFileSync(pid, "utf8").split(" ").map(Number));
+    rmSync(pid);
     expect(performance.now() - begun).toBeLessThan(limit + STOP_INVENTORY_TIME_LIMIT_MS + 15_000);
-    const shown = JSON.parse(out) as { decision?: string; systemMessage?: string };
-    expect(shown.decision).toBeUndefined();
-    expect(shown.systemMessage).toContain(join(root, ".git", "tesota", "claude-code", "s-1.md"));
+    return JSON.parse(out) as { decision?: string; systemMessage?: string };
+  };
+  try {
+    const first = await stop();
+    expect(first.decision).toBeUndefined();
+    expect(first.systemMessage).toContain(receipt);
+    const written = statSync(receipt).mtimeMs;
+    // The same change: a verification that didn't finish is never reused, so the check runs again.
+    const second = await stop();
+    expect(second.decision).toBeUndefined();
+    expect(second.systemMessage).toContain(receipt);
+    expect(statSync(receipt).mtimeMs).not.toBe(written);
   } finally {
     // Under Node, which has no Windows job, a stop reaches only the process tree whose parents Git's bash kept:
     // the check and the shell npm started it in can outlive it, holding the folder.
-    const left = existsSync(pid) ? readFileSync(pid, "utf8").split(" ").map(Number) : [];
+    if (existsSync(pid)) left.push(...readFileSync(pid, "utf8").split(" ").map(Number));
     for (const id of left) { try { process.kill(id, "SIGKILL"); } catch { /* gone */ } }
     for (const end = Date.now() + 5_000; left.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
     // Windows can release a stopped process's working folder a little after it ends.
@@ -162,6 +175,83 @@ it("verifies a branch the session switched to against the commit that branch sta
   expect(receipt).not.toContain("other.ts");
 }, 120_000);
 
+/** A bare repository beside `root`, as its remote `origin`. */
+function withOrigin(root: string): void {
+  const remote = folder();
+  git(remote, "init", "-q", "--bare");
+  git(root, "remote", "add", "origin", remote);
+}
+
+/** The base the session's receipt names. */
+function receiptBase(root: string): string {
+  return /changes from `([0-9a-f]+)`/u.exec(readFileSync(join(root, ".git", "tesota", "claude-code", "s-1.md"), "utf8"))?.[1] ?? "";
+}
+
+it("verifies a branch made from a remote branch, with no local branch of that name, against the commit it started from", async () => {
+  const root = project();
+  withOrigin(root);
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  git(root, "checkout", "-q", "-b", "dev");
+  write(root, { "other.ts": "export const other = 1;\n" });
+  commit(root, "dev's work");
+  const forked = head(root);
+  git(root, "push", "-q", "origin", "dev");
+  git(root, "checkout", "-q", "-");
+  git(root, "branch", "-q", "-D", "dev");
+  // As `git switch -c feat origin/dev` does, the branch's upstream is origin/dev.
+  git(root, "checkout", "-q", "-b", "feat", "origin/dev");
+  write(root, { "notes.md": "# Notes\n" });
+  commit(root, "the session's change");
+  await hook(root, session(root), "stop");
+  expect(receiptBase(root)).toBe(forked.slice(0, 12));
+}, 120_000);
+
+it("keeps the session's commits in the change after the branch is pushed to its own remote branch", async () => {
+  const root = project();
+  withOrigin(root);
+  const started = head(root);
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  git(root, "checkout", "-q", "-b", "topic");
+  write(root, { "notes.md": "# Notes\n" });
+  commit(root, "the session's change");
+  git(root, "push", "-q", "-u", "origin", "topic");
+  await hook(root, session(root), "stop");
+  expect(receiptBase(root)).toBe(started.slice(0, 12));
+}, 120_000);
+
+it("verifies against where the branch now starts after a rebase drops the session's base from its history", async () => {
+  const root = project();
+  const first = head(root);
+  git(root, "checkout", "-q", "-b", "dev");
+  write(root, { "other.ts": "export const other = 1;\n" });
+  commit(root, "dev's work");
+  const onto = head(root);
+  git(root, "checkout", "-q", "-b", "topic", first);
+  write(root, { "notes.md": "# Notes\n" });
+  commit(root, "work before the session");
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  write(root, { "notes.md": "# Notes, again\n" });
+  commit(root, "the session's change");
+  git(root, "-c", "user.name=t", "-c", "user.email=t@t", "rebase", "-q", "dev");
+  await hook(root, session(root), "stop");
+  expect(receiptBase(root)).toBe(onto.slice(0, 12));
+}, 120_000);
+
+it("doesn't verify, and says so, when no other ref shows where the branch started", async () => {
+  const root = project();
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  // The only branch, renamed: every commit is the branch's own, so nothing shows where it began.
+  git(root, "branch", "-q", "-m", "renamed");
+  write(root, { "notes.md": "# Notes\n" });
+  commit(root, "the session's change");
+  const { code, out } = await hook(root, session(root), "stop");
+  expect(code).toBe(0);
+  const shown = JSON.parse(out) as { decision?: string; systemMessage?: string };
+  expect(shown.decision).toBeUndefined();
+  expect(shown.systemMessage).toMatch(/\S$/u);
+  expect(existsSync(join(root, ".git", "tesota", "claude-code", "s-1.md"))).toBe(false);
+}, 120_000);
+
 it("tells the user, without blocking, when it could not verify", async () => {
   const root = repository({ "math.ts": math("a - b") });
   git(root, "config", "user.email", "");
@@ -198,5 +288,9 @@ it("ships the Claude Code plugin at Tesota's own version, running the hooks this
   expect(Object.fromEntries(Object.entries(hooks).map(([event, groups]) => [event, groups.flatMap((group) => group.hooks.map(({ command }) => command))])))
     .toEqual({ SessionStart: ["tesota hook claude-code session-start"], Stop: ["tesota hook claude-code stop"] });
   // Claude Code shows a hook's statusMessage while it runs, so the user sees the stop is verifying.
-  expect(hooks["Stop"]?.flatMap((group) => group.hooks.map((one) => (one as { statusMessage?: string }).statusMessage))).toEqual([expect.any(String)]);
+  const [stop] = hooks["Stop"]?.flatMap((group) => group.hooks) ?? [];
+  const { statusMessage, timeout } = stop as { statusMessage?: string; timeout?: number };
+  expect(statusMessage).toContain(`${verificationLimitMs / 60_000} minutes`);
+  // A minute past the limit, in which the stopped run settles and the hook reports, before Claude Code ends the hook.
+  expect((timeout ?? 0) * 1000 - verificationLimitMs).toBe(60_000);
 });

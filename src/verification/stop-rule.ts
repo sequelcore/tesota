@@ -38,15 +38,17 @@ export function failureSendsBack(introduced: boolean, failsOnBase: boolean): boo
 /**
  * Whether a stop reuses the last verification instead of verifying again:
  * only when the change is the same as then (`sameChange`) and that
- * verification found no check failing that the change caused
- * (`lastFailed`). Such a failure is verified again, so a fix outside the
- * change, such as installing what a check needs, is seen; anything else
- * stands until the change does, so a failure the base has too costs one
- * verification, not one at every stop.
+ * verification finished with a receipt that sends nothing back: verified
+ * (`lastExit` 0), findings for a reviewer (4), or a failure the change
+ * didn't cause (1, `lastFailed` false). A failure the change caused is
+ * verified again, so a fix outside the change, such as installing what a
+ * check needs, is seen; so is a verification that didn't finish (130) or
+ * couldn't run (3), which shows nothing to reuse. A failure the base has
+ * too costs one verification, not one at every stop.
  */
-//@ ensures \result <==> (sameChange && !lastFailed)
-export function reusesVerification(sameChange: boolean, lastFailed: boolean): boolean {
-  return sameChange && !lastFailed;
+//@ ensures \result <==> (sameChange && (lastExit === 0 || lastExit === 4 || (lastExit === 1 && !lastFailed)))
+export function reusesVerification(sameChange: boolean, lastExit: number, lastFailed: boolean): boolean {
+  return sameChange && (lastExit === 0 || lastExit === 4 || (lastExit === 1 && !lastFailed));
 }
 
 /** The blocks in a row after `decision`: one more than before a block, counted as `stopDecision` counts them; none after anything else. */

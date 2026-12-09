@@ -26,7 +26,7 @@ import { failureSendsBack, keepsSessionBase, reusesVerification, type StopDecisi
  * and the stopped checks' own ending) and the hook reports, rather than
  * Claude Code ending the hook with nothing said.
  */
-const verificationLimitMs = 29 * 60_000;
+export const verificationLimitMs: number = 29 * 60_000;
 
 export const hookUsage = "Usage: tesota hook claude-code <session-start|stop> [--cap <n>]\n";
 
@@ -35,8 +35,8 @@ Claude Code's hooks, as the Tesota plugin installs them. session-start
 records the commit HEAD names as the session's base. stop verifies the
 checkout against it, or, once the session switched branches or the base
 left HEAD's history, against the commit the branch started from. It
-verifies again only when the change differs from the last verification,
-or that one found a check failing that the change caused, and stops
+reuses the last verification of the same change when it finished and
+found no check failing that the change caused, and stops
 verifying after ${verificationLimitMs / 60_000} minutes. It sends the agent back to work while such a
 check fails, at most --cap times in a row (default 3). Any other outcome
 lets it finish; a check that fails without the change too, findings for
@@ -122,15 +122,17 @@ async function headRef(root: string): Promise<string | undefined> {
 /**
  * Where the branch `ref` names began: the parent of the oldest commit on
  * `HEAD`'s first-parent history that no other branch, tag or remote ref
- * holds, the branch's upstream aside; `HEAD` itself when another ref holds
- * it. Undefined when Git can't tell, or the branch shares no commit with
- * another ref.
+ * holds, aside from the remote branch it pushes to (`@{push}`), its own
+ * copy; `HEAD` itself when another ref holds it. Its upstream counts as
+ * another ref, since a branch made from a remote branch builds on it.
+ * Undefined when Git can't tell, or no other ref holds a commit of it.
  */
 async function forkPoint(root: string, ref: string): Promise<string | undefined> {
-  const upstream = ref.startsWith("refs/heads/") ? (await git(root, ["rev-parse", "--symbolic-full-name", "@{upstream}"]))?.trim() : undefined;
+  // Git can't name a destination for some branches, such as one whose upstream has another name under push.default simple.
+  const pushed = ref.startsWith("refs/heads/") ? (await git(root, ["rev-parse", "--symbolic-full-name", "@{push}"]))?.trim() : undefined;
   const refs = await git(root, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
   if (refs === undefined) return undefined;
-  const others = refs.split("\n").filter((name) => name !== "" && name !== ref && name !== upstream);
+  const others = refs.split("\n").filter((name) => name !== "" && name !== ref && name !== pushed);
   // Excluded on stdin, which --not would not reach, so no number of refs overflows the command line.
   const own = await git(root, ["rev-list", "--first-parent", "--parents", "HEAD", "--stdin"], others.map((name) => `^${name}\n`).join(""));
   if (own === undefined) return undefined;
@@ -142,13 +144,13 @@ async function forkPoint(root: string, ref: string): Promise<string | undefined>
 /**
  * The base a stop verifies against: the session's while `HEAD` names the
  * ref it named at session start and the base is still in its history
- * (`keepsSessionBase`); otherwise where the branch began (`forkPoint`), or
- * the session's base when Git can't tell.
+ * (`keepsSessionBase`); otherwise where the branch began (`forkPoint`).
+ * Undefined when nothing shows where it began.
  */
-async function sessionBase(root: string, state: SessionState, ref: string): Promise<string> {
+async function sessionBase(root: string, state: SessionState, ref: string): Promise<string | undefined> {
   const ancestor = await git(root, ["merge-base", "--is-ancestor", state.base, "HEAD"]);
   if (keepsSessionBase(ref === state.ref, ancestor !== undefined)) return state.base;
-  return await forkPoint(root, ref) ?? state.base;
+  return await forkPoint(root, ref);
 }
 
 /**
@@ -197,7 +199,8 @@ interface Verified { readonly exit: number; readonly failed: boolean; readonly l
  */
 async function verification(root: string, base: string, current: string | undefined, state: SessionState | undefined, files: SessionFiles,
   signal: AbortSignal | undefined, limitMs: number): Promise<Verified> {
-  if (current !== undefined && state?.exit !== undefined && state.failed !== undefined && reusesVerification(current === state.fingerprint, state.failed)) {
+  if (current !== undefined && state?.exit !== undefined && state.failed !== undefined
+    && reusesVerification(current === state.fingerprint, state.exit, state.failed)) {
     let markdown = "";
     try { markdown = readFileSync(files.receipt, "utf8"); } catch { /* the receipt went away; the result stands */ }
     return { exit: state.exit, failed: false, limited: false, markdown, problem: "" };
@@ -229,7 +232,8 @@ function finishMessage(decision: StopDecision, cap: number, { exit, limited, mar
   if (exit === 1) return `Tesota: a check failed that fails without the change too, so the agent was let finish. Receipt: ${receipt}`;
   if (exit === 4) return `Tesota: ${/Evidence standing: (\w+)/u.exec(markdown)?.[1] ?? "incomplete"}, with findings for a reviewer. Receipt: ${receipt}`;
   if (exit === 0 || problem.startsWith("Nothing differs")) return undefined;
-  return `Tesota could not verify the change: ${problem.trim().split("\n").at(-1) ?? `tesota verify exited ${exit}`}`;
+  const why = problem.trim().split("\n").at(-1) ?? "";
+  return `Tesota could not verify the change: ${why === "" ? `tesota verify exited ${exit}` : why}`;
 }
 
 /** The Stop hook: verify against the session's base, decide (`stopDecision`), save the count, and write the decision. */
@@ -237,6 +241,13 @@ async function stopHook(root: string, head: string, ref: string, read: HookInput
   files: SessionFiles, write: Output, signal: AbortSignal | undefined, limitMs: number): Promise<void> {
   // A session that started before the hook was installed verifies against the commit it finds now.
   const base = state === undefined ? head : await sessionBase(root, state, ref);
+  if (base === undefined) {
+    // As outside Git, there is no base to verify against; the session's own base would count other work as its change.
+    if (state !== undefined) saveState(files, { base: state.base, ref: state.ref, blocks: 0 });
+    write.out(`${JSON.stringify({ systemMessage: "Tesota could not tell which commit this branch started from, as no other branch, " +
+      "tag or remote ref holds one of its commits, so it did not verify the change." })}\n`);
+    return;
+  }
   const current = await fingerprint(root, base);
   const verified = await verification(root, base, current, state, files, signal, limitMs);
   const { exit, failed, markdown } = verified;

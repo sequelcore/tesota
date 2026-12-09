@@ -19,10 +19,11 @@ The plugin adds two hooks, both running `tesota hook claude-code`:
   with. After a switch to another branch, or a rebase that leaves the base
   out of `HEAD`'s history, a stop verifies against the commit the branch
   started from: the newest on its first-parent history that another
-  branch, tag or remote ref also holds.
-- **Stop** runs when the agent finishes a turn. If the checkout changed
-  since the last verification, or that verification found a check failing
-  that the change caused, it runs `tesota verify` against the base,
+  branch, tag or remote ref also holds, the remote branch it pushes to
+  aside. When no other ref holds one, as after renaming a repository's only
+  branch, the stop doesn't verify and says so.
+- **Stop** runs when the agent finishes a turn. Unless it can reuse the
+  last verification, as below, it runs `tesota verify` against the base,
   committed changes and uncommitted alike, for at most 29 minutes. Claude
   Code shows that Tesota is verifying while it runs.
 
@@ -48,10 +49,11 @@ The receipt and the session's state live in the Git folder, under
 
 Verification can take minutes. The hook stops it after 29, inside the
 hook's 30-minute timeout, so you're told instead of the hook being cut off.
-A turn that changed nothing since the last verification reuses its result,
-unless that found a failure the change caused: such a failure is verified
-again, so a fix outside the change, such as installing what a check needs,
-lets the agent finish.
+A turn that changed nothing since the last verification reuses its result
+when that verification finished and sent nothing back. A failure the change
+caused is verified again, so a fix outside the change, such as installing
+what a check needs, lets the agent finish; so is a verification that didn't
+finish or couldn't run.
 
 ### Writing proofs
 
