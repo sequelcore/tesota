@@ -1,4 +1,6 @@
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
@@ -35,6 +37,29 @@ function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
+/**
+ * `pid` and the running processes above it that this test started, nearest first, up to this test's own process.
+ * Only Windows needs them: elsewhere a stop ends the check's whole process group.
+ */
+function lineage(pid: number): number[] {
+  if (process.platform !== "win32") return [pid];
+  const since = performance.timeOrigin;
+  const table = execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { " +
+    "\"$($_.ProcessId) $($_.ParentProcessId) $(([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())\" }"], { encoding: "utf8" });
+  const processes = new Map(table.trim().split(/\r?\n/u).map((line) => {
+    const [id = 0, parent = 0, created = 0] = line.trim().split(" ").map(Number);
+    return [id, { parent, created }] as const;
+  }));
+  const chain: number[] = [];
+  // A process's parent id can name a later, unrelated process once the parent has ended: only one started after this test's worker counts.
+  for (let id = pid, entry = processes.get(id); entry !== undefined && id !== process.pid && entry.created >= since && !chain.includes(id);
+    id = entry.parent, entry = processes.get(id)) chain.push(id);
+  return chain;
+}
+
+/** The receipt's path as the hook prints it: Git gives the repository's long path, where a temporary folder can be a short 8.3 one. */
+const receiptPath = (root: string): string => join(realpathSync.native(root), ".git", "tesota", "claude-code", "s-1.md");
+
 const session = (root: string, stopHookActive = false) => ({ session_id: "s-1", cwd: root, hook_event_name: "Stop", stop_hook_active: stopHookActive });
 
 it("sends the agent back while a check fails, three times in a row, then lets it finish and says so", async () => {
@@ -46,7 +71,7 @@ it("sends the agent back while a check fails, three times in a row, then lets it
   const decision = JSON.parse(first.out) as { decision: string; reason: string };
   expect(decision.decision).toBe("block");
   expect(decision.reason).toContain("A check failed");
-  const receipt = /Receipt: (\S+)/u.exec(decision.reason)?.[1] ?? "";
+  const receipt = /Receipt: (.+)/u.exec(decision.reason)?.[1] ?? "";
   expect(readFileSync(receipt, "utf8")).toContain("## Tesota receipt");
   // A failure is verified again at each stop; it still fails, so the agent is sent back.
   for (let k = 0; k < 2; k++) expect(JSON.parse((await hook(root, session(root, true), "stop")).out)).toMatchObject({ decision: "block" });
@@ -82,7 +107,7 @@ it("lets the agent finish when a check fails on the base too, tells the user, an
   const first = await hook(root, session(root), "stop");
   const shown = JSON.parse(first.out) as { decision?: string; systemMessage?: string };
   expect(shown.decision).toBeUndefined();
-  const receipt = join(root, ".git", "tesota", "claude-code", "s-1.md");
+  const receipt = receiptPath(root);
   expect(shown.systemMessage).toContain(receipt);
   expect(readFileSync(receipt, "utf8")).toContain("## Tesota receipt");
   const written = statSync(receipt).mtimeMs;
@@ -98,7 +123,7 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
   await hook(root, { session_id: "s-1", cwd: root }, "session-start");
   write(root, { "math.ts": math("b + a") });
   const limit = 10_000;
-  const receipt = join(root, ".git", "tesota", "claude-code", "s-1.md");
+  const receipt = receiptPath(root);
   const left: number[] = [];
   const stop = async (): Promise<{ decision?: string; systemMessage?: string }> => {
     let out = "";
@@ -108,7 +133,7 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
     expect(code).toBe(0);
     // The check was still running at the limit; the stop then settles within its own bounds: the inventory's limit and a margin.
     expect(existsSync(pid)).toBe(true);
-    left.push(...readFileSync(pid, "utf8").split(" ").map(Number));
+    left.push(...lineage(Number(readFileSync(pid, "utf8").split(" ")[0])));
     rmSync(pid);
     expect(performance.now() - begun).toBeLessThan(limit + STOP_INVENTORY_TIME_LIMIT_MS + 15_000);
     return JSON.parse(out) as { decision?: string; systemMessage?: string };
@@ -125,12 +150,12 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
     expect(statSync(receipt).mtimeMs).not.toBe(written);
   } finally {
     // Under Node, which has no Windows job, a stop reaches only the process tree whose parents Git's bash kept:
-    // the check and the shell npm started it in can outlive it, holding the folder.
-    if (existsSync(pid)) left.push(...readFileSync(pid, "utf8").split(" ").map(Number));
+    // the check, the shell npm started it in, npm and the bash that ran npm outlive it, working in the folder.
+    if (existsSync(pid)) left.push(...lineage(Number(readFileSync(pid, "utf8").split(" ")[0])));
     for (const id of left) { try { process.kill(id, "SIGKILL"); } catch { /* gone */ } }
-    for (const end = Date.now() + 5_000; left.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
-    // Windows can release a stopped process's working folder a little after it ends.
-    rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
+    for (const end = Date.now() + 10_000; left.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
+    // Windows can release a process's working folder a little after it has ended; Node 24.15's `rmSync` ignores `maxRetries`.
+    await rm(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
   }
 }, 120_000);
 
