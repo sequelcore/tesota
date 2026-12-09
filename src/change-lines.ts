@@ -49,7 +49,7 @@ export function numstatRecords(output: string): Map<string, LineCount | "binary"
 }
 
 /** The paths of `paths` the repository marks as generated (`linguist-generated` in `.gitattributes`); none when Git cannot tell. */
-async function generatedPaths(root: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
+export async function generatedPaths(root: string, paths: readonly string[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
   if (paths.length === 0) return new Set();
   const output = await gitOutput(root, ["check-attr", "-z", "--stdin", "linguist-generated"], `${paths.join("\0")}\0`, signal);
   if (output === undefined || output === "too_large") return new Set();

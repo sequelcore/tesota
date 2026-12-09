@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { hookCommand, verificationLimitMs } from "../src/hook.js";
+import { hookCommand, logGitLimitMs, verificationLimitMs } from "../src/hook.js";
 import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
+import { hangingFilter } from "./hanging-git.js";
 import { commit, folder, git, head, repository, useSettleHarness, write } from "./settle-harness.js";
 
 useSettleHarness();
@@ -60,6 +61,14 @@ function lineage(pid: number): number[] {
 /** The receipt's path as the hook prints it: Git gives the repository's long path, where a temporary folder can be a short 8.3 one. */
 const receiptPath = (root: string): string => join(realpathSync.native(root), ".git", "tesota", "claude-code", "s-1.md");
 
+/** The records the Stop hook appended to its log, oldest first. */
+function stops(root: string): Record<string, unknown>[] {
+  return readFileSync(join(root, ".git", "tesota", "claude-code", "stops.jsonl"), "utf8").trim().split("\n")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+const outcomes = (root: string): unknown[] => stops(root).map(({ outcome }) => outcome);
+
 const session = (root: string, stopHookActive = false) => ({ session_id: "s-1", cwd: root, hook_event_name: "Stop", stop_hook_active: stopHookActive });
 
 it("sends the agent back while a check fails, three times in a row, then lets it finish and says so", async () => {
@@ -79,7 +88,19 @@ it("sends the agent back while a check fails, three times in a row, then lets it
   expect(gaveUp.decision).toBeUndefined();
   expect(gaveUp.systemMessage).toContain("3 times in a row");
   // A stop no hook forced, as after the user's next message, counts from none.
+  const started = Date.now();
   expect(JSON.parse((await hook(root, session(root), "stop")).out)).toMatchObject({ decision: "block" });
+  const logged = stops(root);
+  expect(logged.map(({ outcome, blocks }) => [outcome, blocks])).toEqual([["sent_back", 1], ["sent_back", 2], ["sent_back", 3], ["gave_up", 0], ["sent_back", 1]]);
+  const last = logged.at(-1) ?? {};
+  expect(last).toMatchObject({ sessionId: "s-1", changedFiles: 2, onlyOther: false });
+  // A local time with its offset from UTC, taken when the stop ran.
+  expect(last["timestamp"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d$/u);
+  expect(Date.parse(String(last["timestamp"]))).toBeGreaterThanOrEqual(started - 1);
+  expect(Date.parse(String(last["timestamp"]))).toBeLessThanOrEqual(Date.now());
+  expect(Number.isInteger(last["durationMs"])).toBe(true);
+  expect(last["durationMs"]).toBeGreaterThan(0);
+  expect(last["durationMs"]).toBeLessThanOrEqual(Date.now() - started);
 }, 120_000);
 
 it("verifies again after a failure, so a fix outside the change lets the agent finish", async () => {
@@ -113,6 +134,9 @@ it("lets the agent finish when a check fails on the base too, tells the user, an
   const written = statSync(receipt).mtimeMs;
   expect(JSON.parse((await hook(root, session(root), "stop")).out)).toMatchObject({ systemMessage: shown.systemMessage });
   expect(statSync(receipt).mtimeMs).toBe(written);
+  // Markdown is in no programming language: the receipt counts its lines as other.
+  expect(stops(root).map(({ outcome, changedFiles, onlyOther }) => [outcome, changedFiles, onlyOther]))
+    .toEqual([["let_finish", 1, true], ["reused", 1, true]]);
 }, 120_000);
 
 it("stops verifying at its time limit, lets the agent finish unverified, and verifies again at the next stop", async () => {
@@ -148,6 +172,7 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
     expect(second.decision).toBeUndefined();
     expect(second.systemMessage).toContain(receipt);
     expect(statSync(receipt).mtimeMs).not.toBe(written);
+    expect(outcomes(root)).toEqual(["not_verified", "not_verified"]);
   } finally {
     // Under Node, which has no Windows job, a stop reaches only the process tree whose parents Git's bash kept:
     // the check, the shell npm started it in, npm and the bash that ran npm outlive it, working in the folder.
@@ -170,6 +195,8 @@ it("lets the agent finish silently once the change verifies, and when nothing ch
   // Nothing changed since a verification that didn't fail: it reuses the result instead of verifying again.
   expect(await hook(root, session(root), "stop")).toEqual({ code: 0, out: "", error: "" });
   expect(statSync(receipt).mtimeMs).toBe(written);
+  expect(stops(root).map(({ outcome, changedFiles, onlyOther }) => [outcome, changedFiles, onlyOther])).toEqual([["nothing_to_verify", 0, false],
+    ["passed", 2, false], ["reused", 2, false]]);
 }, 120_000);
 
 it("keeps the session's first base when the session starts again, as on resume or compaction", async () => {
@@ -279,6 +306,8 @@ it("doesn't verify, and says so, when no other ref shows where the branch starte
   expect(shown.decision).toBeUndefined();
   expect(shown.systemMessage).toMatch(/\S$/u);
   expect(existsSync(join(root, ".git", "tesota", "claude-code", "s-1.md"))).toBe(false);
+  // Without a base nothing shows what changed.
+  expect(stops(root)).toMatchObject([{ outcome: "nothing_to_verify", changedFiles: null, onlyOther: null, blocks: 0 }]);
 }, 120_000);
 
 it("tells the user, without blocking, when it could not verify", async () => {
@@ -290,6 +319,46 @@ it("tells the user, without blocking, when it could not verify", async () => {
   expect(code).toBe(0);
   // tesota verify exits 3 here; the user reads why, never an empty reason.
   expect((JSON.parse(out) as { systemMessage: string }).systemMessage).toMatch(/could not verify the change: \S/u);
+  expect(outcomes(root)).toEqual(["could_not_verify"]);
+}, 120_000);
+
+it("still decides and saves the session's state when its log cannot be written", async () => {
+  const root = project();
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  write(root, { "math.ts": math("a * b"), "math.test.ts": addTest });
+  // A folder where the log goes: appending to it fails on every system.
+  mkdirSync(join(root, ".git", "tesota", "claude-code", "stops.jsonl"));
+  const { code, out, error } = await hook(root, session(root), "stop");
+  expect([code, error]).toEqual([0, ""]);
+  expect(JSON.parse(out)).toMatchObject({ decision: "block" });
+  expect(JSON.parse(readFileSync(join(root, ".git", "tesota", "claude-code", "s-1.json"), "utf8"))).toMatchObject({ blocks: 1 });
+}, 120_000);
+
+it("logs a stop whose log can't read Git in time, counting the wait in its duration", async () => {
+  const root = project();
+  await hook(root, { session_id: "s-1", cwd: root }, "session-start");
+  // The same size as the base's math.ts, so Git must read it, through the filter, to list it.
+  write(root, { "math.ts": math("a * b"), "math.test.ts": addTest });
+  let hanging: ReturnType<typeof hangingFilter> | undefined;
+  let decided = 0;
+  try {
+    const begun = performance.now();
+    // Git hangs only once the decision is written, when the log reads what changed.
+    const code = await hookCommand(["claude-code", "stop"], root, { out: () => {
+      decided = performance.now() - begun;
+      hanging = hangingFilter(root, "math.ts filter=hang\n");
+    }, error: () => undefined }, async () => JSON.stringify(session(root)));
+    expect(code).toBe(0);
+    expect(hanging).toBeDefined();
+    expect(performance.now() - begun - decided).toBeLessThan(logGitLimitMs + 10_000);
+    const [logged] = stops(root);
+    expect(logged).toMatchObject({ outcome: "sent_back", changedFiles: null, onlyOther: null, blocks: 1 });
+    expect(Number(logged?.["durationMs"])).toBeGreaterThanOrEqual(Math.floor(decided) + logGitLimitMs);
+  } finally {
+    hanging?.release();
+    const pids = hanging === undefined || !existsSync(hanging.pids) ? [] : JSON.parse(readFileSync(hanging.pids, "utf8")) as number[];
+    for (const end = Date.now() + 10_000; pids.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }, 120_000);
 
 it("names how verification ended when it stopped without saying why", async () => {
@@ -302,7 +371,10 @@ it("names how verification ended when it stopped without saying why", async () =
   let out = "";
   expect(await hookCommand(["claude-code", "stop"], root, { out: (text) => { out += text; }, error: () => undefined },
     async () => JSON.stringify(session(root)), stopped.signal)).toBe(0);
-  expect((JSON.parse(out) as { systemMessage: string }).systemMessage).toMatch(/could not verify the change: \S/u);
+  const { systemMessage } = JSON.parse(out) as { systemMessage: string };
+  expect(systemMessage).toMatch(/interrupted/u);
+  expect(systemMessage).not.toContain("could not verify");
+  expect(outcomes(root)).toEqual(["interrupted"]);
 }, 120_000);
 
 it("refuses input it cannot trust, as a hook failure that blocks nothing", async () => {
