@@ -1,14 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { launchCommand, runProcess } from "../src/process.js";
 
 const roots: string[] = [];
-// Windows can release a stopped process's working folder a little after `taskkill` returns.
-// Bound cleanup retries; persistent failures still fail the suite.
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
+// Windows can release a stopped process's working folder a little after the process has ended.
+// Bound cleanup retries; persistent failures still fail the suite. `rm`, as Node 24.15's `rmSync` ignores `maxRetries`.
+afterEach(async () => {
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
 });
 
 /** A Node process that starts another, as `lsc` starts Dafny, which records its id and runs until stopped. */
@@ -59,7 +60,9 @@ it("ends a cancelled run although a process that escaped the stop still holds it
     const ended = await Promise.race([running, new Promise<"still running">((resolve) => { setTimeout(() => { resolve("still running"); }, 15_000); })]);
     expect(ended === "still running" ? ended : ended.ended).toBe("cancelled");
   } finally {
+    // The escaped process works in the folder until it has ended, which can be after the kill returns.
     try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
+    await until(() => !alive(pid));
   }
 }, 30_000);
 
