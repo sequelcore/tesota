@@ -1,9 +1,9 @@
 import { contracts } from "./proof-guarantees.js";
-import { commentLines, type FileChange } from "./file-changes.js";
-import { addedAssumptions, type Weakening } from "./verification-changes.js";
-import { proofCovered } from "./verification/proof-cover-rule.js";
-import { ranges } from "./verification/range-rule.js";
-import type { ProofInfo } from "./evidence.js";
+import { commentLines, type FileChange } from "../../change/file-changes.js";
+import { addedAssumptions, type Weakening } from "../weakening/weakening.js";
+import { proofCovered } from "./proof-cover-rule.js";
+import { ranges } from "./range-rule.js";
+import type { ProofInfo } from "../../evidence/evidence.js";
 
 /** The changed lines of a file that proved that no contract's proof covers, as inclusive ranges in the file as changed. */
 export interface UncoveredLines {

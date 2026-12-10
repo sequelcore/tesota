@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } f
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
-import { hookCommand, logGitLimitMs, verificationLimitMs } from "../src/hook.js";
-import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
+import { hookCommand, logGitLimitMs, verificationLimitMs } from "../src/hooks/hook.js";
+import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/verify/settle.js";
 import { hangingFilter } from "./hanging-git.js";
 import { commit, folder, git, head, repository, useSettleHarness, write } from "./settle-harness.js";
 

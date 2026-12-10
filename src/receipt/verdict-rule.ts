@@ -1,5 +1,5 @@
-import type { ModelRun } from "./model-rule.js";
-import type { ProofOutcome } from "./proof-outcome-rule.js";
+import type { ModelRun } from "../checks/models/model-rule.js";
+import type { ProofOutcome } from "../evidence/proof-outcome-rule.js";
 
 /**
  * What one finding of a receipt asks of the reviewer: a decision before

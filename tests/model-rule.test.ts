@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { faultVerdict, modelOutcome, reportedTlcRun, runOutcome, staleness, tlcRun, writtenWithCode } from "../src/verification/model-rule.js";
+import { faultVerdict, modelOutcome, reportedTlcRun, runOutcome, staleness, tlcRun, writtenWithCode } from "../src/checks/models/model-rule.js";
 
 it("reads TLC's exit status: a pass needs a reachable state, a property violation needs 12 to 14, a parse error is the model's", () => {
   expect(tlcRun(false, false, true, 0, 9)).toBe("passed");

@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
-import { parseJson } from "./json.js";
-import { baseTestStatus, testOrigin } from "./verification/check-origin-rule.js";
+import { parseJson } from "../../lib/json.js";
+import { baseTestStatus, testOrigin } from "./check-origin-rule.js";
 
 /** A test's result in a runner's report. */
 export type ReportedStatus = "passed" | "failed" | "skipped";

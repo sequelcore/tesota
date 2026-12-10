@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
-import { checkModel, modelChecker, modelContent, modelHeader, plannedModels, tlcCounterexample } from "../src/model-check.js";
-import { inProject } from "../src/model-files.js";
-import { Operations, type OperationSpec } from "../src/operations.js";
-import { counterexampleSteps, modelFinding } from "../src/receipt.js";
+import { checkModel, modelChecker, modelContent, modelHeader, plannedModels, tlcCounterexample } from "../src/checks/models/model-check.js";
+import { inProject } from "../src/checks/models/model-files.js";
+import { Operations, type OperationSpec } from "../src/lib/operations.js";
+import { counterexampleSteps, modelFinding } from "../src/receipt/receipt.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 

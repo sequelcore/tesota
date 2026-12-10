@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { proofOutcome } from "../src/verification/proof-outcome-rule.js";
+import { proofOutcome } from "../src/evidence/proof-outcome-rule.js";
 
 it("passes a proof only when Dafny verified something, and tells a vacuous proof from one that could not run", () => {
   expect(proofOutcome(false, false, true, true, 0, 3)).toBe("passed");

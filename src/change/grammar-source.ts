@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { Language, Parser } from "web-tree-sitter";
-import { inBinary } from "./binary.js";
-import { commentOnly } from "./verification/comment-line-rule.js";
+import { inBinary } from "../lib/binary.js";
+import { commentOnly } from "./comment-line-rule.js";
 
 /**
  * Source in a language a tree-sitter grammar reads, other than JavaScript and
@@ -35,7 +35,7 @@ async function language(file: string): Promise<Language> {
   let loaded = languages.get(file);
   if (loaded === undefined) {
     // A binary embeds each grammar beside its code, as it does tree-sitter's own runtime.
-    loaded = Language.load(fileURLToPath(new URL(inBinary ? `./${file}` : `../grammars/${file}`, import.meta.url)));
+    loaded = Language.load(fileURLToPath(new URL(inBinary ? `./${file}` : `../../grammars/${file}`, import.meta.url)));
     languages.set(file, loaded);
   }
   return loaded;

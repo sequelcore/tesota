@@ -3,11 +3,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative } from "node:path";
-import { type Evidence, contentHash, type ProofInfo } from "../evidence.js";
-import { type ProcessRun, runProcess } from "../process.js";
-import { inBinary } from "../binary.js";
-import { parseJson } from "../json.js";
-import { type ProofOutcome, proofOutcome } from "./proof-outcome-rule.js";
+import { type Evidence, contentHash, type ProofInfo } from "../../evidence/evidence.js";
+import { type ProcessRun, runProcess } from "../../lib/process.js";
+import { inBinary } from "../../lib/binary.js";
+import { parseJson } from "../../lib/json.js";
+import { type ProofOutcome, proofOutcome } from "../../evidence/proof-outcome-rule.js";
 import type { ts as TypeScript } from "ts-morph";
 
 const timeoutMs = 5 * 60_000;
@@ -145,7 +145,7 @@ function functionRanges(ts: typeof TypeScript, file: TypeScript.SourceFile, sour
 export async function unreadSpecifications(source: string, inspected?: ProofInfo): Promise<{ line: number; text: string }[]> {
   const info = inspected ?? await sourceInfo("source.ts", source);
   // This module loads with prove's definition; keep the parser out of the shell's first-frame chunk.
-  const { typescript } = await import("../typescript-source.js");
+  const { typescript } = await import("../../change/typescript-source.js");
   const ts = typescript();
   const file = ts.createSourceFile("source.ts", source, ts.ScriptTarget.Latest, true);
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source);

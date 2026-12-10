@@ -2,16 +2,16 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { receiptMarkdown } from "../src/pull-request-receipt.js";
-import { subjectOf } from "../src/subject.js";
-import { receiptStanding, renderReceipt, type Receipt } from "../src/receipt.js";
-import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/settle.js";
+import { receiptMarkdown } from "../src/receipt/pull-request-receipt.js";
+import { subjectOf } from "../src/verify/subject.js";
+import { receiptStanding, renderReceipt, type Receipt } from "../src/receipt/receipt.js";
+import { STOP_INVENTORY_TIME_LIMIT_MS } from "../src/verify/settle.js";
 import { commit, contract, facts, folder, head, project, repository, settle, useSettleHarness, write } from "./settle-harness.js";
 import { hangingFilter } from "./hanging-git.js";
 
-vi.mock("../src/verification/lemmascript-verifier.js", async (original) =>
+vi.mock("../src/checks/proofs/lemmascript-verifier.js", async (original) =>
   (await import("./settle-harness.js")).lemmaScriptMock(original));
-vi.mock("../src/model-check.js", async (original) =>
+vi.mock("../src/checks/models/model-check.js", async (original) =>
   (await import("./settle-harness.js")).modelCheckMock(original));
 
 useSettleHarness();
@@ -189,7 +189,7 @@ it("runs only the commands of the projects that own the changed files, there and
 
 it("settles a stop whose inventory Git never answers, saying the inventory ran past its time limit", async () => {
   const { controller, settling } = await stuckSettlement();
-  const module = await import("../src/git.js");
+  const module = await import("../src/change/git.js");
   const never = (): Promise<never> => new Promise(() => undefined);
   const gitCalls = vi.spyOn(module, "git").mockImplementation(never);
   const outputCalls = vi.spyOn(module, "gitOutput").mockImplementation(never);

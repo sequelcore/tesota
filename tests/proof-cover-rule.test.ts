@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { proofCovered } from "../src/verification/proof-cover-rule.js";
+import { proofCovered } from "../src/checks/proofs/proof-cover-rule.js";
 
 it("covers a line only inside a proved function whose contract gained no assumption", () => {
   expect(proofCovered(3, [2, 7], [5, 9], [true, true], [false, false])).toBe(true);

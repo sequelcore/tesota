@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
-import { inBinary } from "./binary.js";
-import { gitOutput } from "./git.js";
-import manifest from "../package.json" with { type: "json" };
+import { inBinary } from "../lib/binary.js";
+import { gitOutput } from "../change/git.js";
+import manifest from "../../package.json" with { type: "json" };
 
-/** Tesota's own checkout: the folder above `src/`, never the workspace Tesota works on. */
-const ownFolder = fileURLToPath(new URL("..", import.meta.url));
+/** Tesota's own checkout: the folder that holds `src/`, never the workspace Tesota works on. */
+const ownFolder = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
  * The Tesota version a receipt names: a released binary's plain version; a build

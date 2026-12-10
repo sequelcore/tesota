@@ -3,15 +3,15 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
-import { checkoutRoot } from "./checkout-root.js";
-import { git } from "./git.js";
-import { checksFile } from "./project-checks.js";
-import { suggestChecks } from "./projects.js";
-import { receiptMarkdown, receiptStatement } from "./pull-request-receipt.js";
-import { type Receipt, receiptStanding } from "./receipt.js";
+import { checkoutRoot } from "../change/checkout-root.js";
+import { git } from "../change/git.js";
+import { checksFile } from "../checks/tests/project-checks.js";
+import { suggestChecks } from "../checks/tests/projects.js";
+import { receiptMarkdown, receiptStatement } from "../receipt/pull-request-receipt.js";
+import { type Receipt, receiptStanding } from "../receipt/receipt.js";
 import { settleDiff } from "./settle.js";
 import { subjectOf } from "./subject.js";
-import { statementResult, verifyExit } from "./verification/verdict-rule.js";
+import { statementResult, verifyExit } from "../receipt/verdict-rule.js";
 
 /**
  * `tesota verify --base <rev>`: the receipt for the checkout as it stands

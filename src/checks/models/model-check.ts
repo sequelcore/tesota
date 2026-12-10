@@ -3,19 +3,19 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import tlaTs from "tla-ts/package.json" with { type: "json" };
-import { inBinary } from "./binary.js";
+import { inBinary } from "../../lib/binary.js";
 import { StringDecoder } from "node:string_decoder";
-import { type Evidence, contentHash } from "./evidence.js";
-import { git, pathBlobs } from "./git.js";
+import { type Evidence, contentHash } from "../../evidence/evidence.js";
+import { git, pathBlobs } from "../../change/git.js";
 import { configOf, inProject, modelOwnFiles } from "./model-files.js";
 import { stateVariables } from "./model-state.js";
-import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "./operations.js";
-import { runProcess } from "./process.js";
-import { runShell } from "./test-rung.js";
-import { projectFiles } from "./verification/lemmascript-verifier.js";
-import type { ProofOutcome } from "./verification/proof-outcome-rule.js";
+import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "../../lib/operations.js";
+import { runProcess } from "../../lib/process.js";
+import { runShell } from "../tests/test-rung.js";
+import { projectFiles } from "../proofs/lemmascript-verifier.js";
+import type { ProofOutcome } from "../../evidence/proof-outcome-rule.js";
 import { type FaultVerdict, type ModelRun, type Staleness, faultVerdict, modelOutcome, reportedTlcRun, staleness, tlcRun,
-  writtenWithCode } from "./verification/model-rule.js";
+  writtenWithCode } from "./model-rule.js";
 
 /** The word that makes a TLA+ or Quint file a model the gate checks, on the first line of its header. */
 const MODEL_MARKER = "tesota-model";

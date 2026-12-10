@@ -1,9 +1,9 @@
 import { type Dirent, accessSync, constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join, posix } from "node:path";
-import { parseJson } from "./json.js";
+import { parseJson } from "../../lib/json.js";
 import { type CheckApproval, checksFile, readDeclaredChecks } from "./project-checks.js";
-import { checkoutRoot } from "./checkout-root.js";
-import { below, builtIn, checkScript, keepsProjectKind, owner, pinnedIn } from "./verification/project-rule.js";
+import { checkoutRoot } from "../../change/checkout-root.js";
+import { below, builtIn, checkScript, keepsProjectKind, owner, pinnedIn } from "./project-rule.js";
 
 /**
  * The projects a repository holds, at its root or in folders below it to a

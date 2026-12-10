@@ -6,8 +6,10 @@ worked on.
 
 ## Where things are
 
-- `src/` holds the `tesota` command (`src/cli.ts`) and the verification
-  it runs; `src/settle.ts` settles a diff into a receipt.
+- `src/` holds the `tesota` command (`src/cli.ts`) and the modules of the
+  verification it runs; `src/verify/settle.ts` settles a diff into a
+  receipt. [Architecture](docs/concepts/architecture.md#parts) lists the
+  modules and the direction of their imports.
 - Tesota builds no sandbox, contains no verifier, and has no surface
   beyond the terminal. A verifier Sequel maintains lives in its own
   package and is adopted as [docs/development.md](docs/development.md#adding-a-verifier) says.
@@ -25,7 +27,7 @@ worked on.
   can be stated precisely, such as permission and budget checks,
   LemmaScript `//@` specifications taken from the requirement, and prove
   them with `lsc check --backend=dafny` (see
-  `src/verification/check-origin-rule.ts`).
+  `src/checks/tests/check-origin-rule.ts`).
 
 ## Scope
 

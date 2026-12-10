@@ -42,10 +42,9 @@ model. Report checks, live observations and human acceptance separately.
 
 | Folder | |
 | --- | --- |
-| `src` | The `tesota` command (`cli.ts`), `verify.ts`, and `settle.ts`, which settles a diff into a receipt |
-| `src/verification` | Verification's proved rules and LemmaScript runner |
+| `src` | The `tesota` command (`cli.ts`) and its modules, each with its proved rules, as [Architecture](concepts/architecture.md#parts) lists them |
 | `tests` | The tests, with Vitest, in the lanes `tests/lanes.ts` names |
-| `scripts` | The binary build, and `stop-log.ts`, which summarizes the Stop hook's log |
+| `scripts` | The binary build; `stop-log.ts`, which summarizes the Stop hook's log; and `receipt-fixture.ts`, which compares the receipts two checkouts write for one fixed repository |
 | `grammars` | The tree-sitter grammars coverage reads |
 
 `lemmascript` (with a [compiled-version patch](../patches/README.md)) and
@@ -76,8 +75,8 @@ deliberately wrong version must fail the proof.
 specified function:
 
 ```sh
-./node_modules/.bin/lsc regen --backend=dafny src/verification/gate-rule.ts
-./node_modules/.bin/lsc check --backend=dafny src/verification/gate-rule.ts
+./node_modules/.bin/lsc regen --backend=dafny src/receipt/gate-rule.ts
+./node_modules/.bin/lsc check --backend=dafny src/receipt/gate-rule.ts
 ```
 
 `regen` keeps hand-written proof additions and refuses a `.dfy` whose
@@ -123,7 +122,7 @@ A published version is never reused.
 
 Code that coordinates processes, time limits, cancellation, resources or
 concurrency is written with [Effect](https://effect.website) 4, one part
-at a time; `src/process.ts` was first.
+at a time; `src/lib/process.ts` was first.
 A resource is acquired with its release, so a stop is an interruption, not
 a flag. Until its callers move, a part keeps its `Promise` signature.
 

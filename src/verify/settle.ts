@@ -1,22 +1,22 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { changeLines } from "./change-lines.js";
-import { type ChangeStatus, type ChangedFile, changedLines, type Moves } from "./diff-lines.js";
-import { currentContent, type Evidence } from "./evidence.js";
-import { git, gitOutput, gitStopped, pathBlobs } from "./git.js";
-import { checkModel, plannedModels } from "./model-check.js";
-import { modelOwnFiles } from "./model-files.js";
-import { type OperationSink, type OperationSpec, Operations } from "./operations.js";
-import { owningProjects, type ProjectChecks } from "./projects.js";
-import { uncoveredLines } from "./proof-coverage.js";
-import { contractStrength } from "./proof-guarantees.js";
-import { type CheckedEvidence, type ModelResult, noEvidence, type Receipt, type ReceiptFacts, type SelectedChecks } from "./receipt.js";
-import { exerciseSourcePaths, exerciseTests, runCommands } from "./test-rung.js";
-import { commentLines, type FileChange, isSourcePath, isTestPath, withGrammarComments } from "./file-changes.js";
-import { needsContent, weakenedEvidence } from "./verification-changes.js";
+import { changeLines } from "../change/change-lines.js";
+import { type ChangeStatus, type ChangedFile, changedLines, type Moves } from "../change/diff-lines.js";
+import { currentContent, type Evidence } from "../evidence/evidence.js";
+import { git, gitOutput, gitStopped, pathBlobs } from "../change/git.js";
+import { checkModel, plannedModels } from "../checks/models/model-check.js";
+import { modelOwnFiles } from "../checks/models/model-files.js";
+import { type OperationSink, type OperationSpec, Operations } from "../lib/operations.js";
+import { owningProjects, type ProjectChecks } from "../checks/tests/projects.js";
+import { uncoveredLines } from "../checks/proofs/proof-coverage.js";
+import { contractStrength } from "../checks/proofs/proof-guarantees.js";
+import { type CheckedEvidence, type ModelResult, noEvidence, type Receipt, type ReceiptFacts, type SelectedChecks } from "../receipt/receipt.js";
+import { exerciseSourcePaths, exerciseTests, runCommands } from "../checks/tests/test-rung.js";
+import { commentLines, type FileChange, isSourcePath, isTestPath, withGrammarComments } from "../change/file-changes.js";
+import { needsContent, weakenedEvidence } from "../checks/weakening/weakening.js";
 import { tesotaVersion } from "./version.js";
-import { commandVerdict, gateVerdict } from "./verification/gate-rule.js";
-import { annotations, proofSources, proveFile } from "./verification/lemmascript-verifier.js";
+import { commandVerdict, gateVerdict } from "../receipt/gate-rule.js";
+import { annotations, proofSources, proveFile } from "../checks/proofs/lemmascript-verifier.js";
 
 /**
  * Settling a change: proving, testing, measuring and checking what differs

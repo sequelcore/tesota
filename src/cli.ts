@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import manifest from "../package.json" with { type: "json" };
-import { hookCommand, hookUsage } from "./hook.js";
-import { type Output, verifyCommand, verifyUsage } from "./verify.js";
+import { hookCommand, hookUsage } from "./hooks/hook.js";
+import { type Output, verifyCommand, verifyUsage } from "./verify/verify.js";
 
 /** The `tesota` command: `verify`, the agents' `hook`, its version and its help. */
 

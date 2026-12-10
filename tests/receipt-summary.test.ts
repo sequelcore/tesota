@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it } from "vitest";
-import { receiptMarkdown } from "../src/pull-request-receipt.js";
-import { type Receipt, receiptDecisions, receiptStanding, receiptSummary, renderReceipt } from "../src/receipt.js";
+import { receiptMarkdown } from "../src/receipt/pull-request-receipt.js";
+import { type Receipt, receiptDecisions, receiptStanding, receiptSummary, renderReceipt } from "../src/receipt/receipt.js";
 import { emptyReceipt } from "./receipts.js";
 
 const flat = (text: string): string => text.replace(/\s+/gu, " ");

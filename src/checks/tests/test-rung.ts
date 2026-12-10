@@ -5,18 +5,18 @@ import { type Dirent, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
-import { type Evidence, contentHash } from "./evidence.js";
-import type { Moves } from "./diff-lines.js";
-import { git as gitRead } from "./git.js";
+import { type Evidence, contentHash } from "../../evidence/evidence.js";
+import type { Moves } from "../../change/diff-lines.js";
+import { git as gitRead } from "../../change/git.js";
 import { type CheckCommand, type ProjectChecks, findProjects, inFolder, nearestWorkspaceRoot, owningProjects, packageRunner, packageTest, suggestChecks } from "./projects.js";
-import { parseJson } from "./json.js";
-import { runProcess } from "./process.js";
+import { parseJson } from "../../lib/json.js";
+import { runProcess } from "../../lib/process.js";
 import { clearTestReports, confinedPath, failuresSeenOnBase, introducedTests, readTestResults, type TestResults } from "./test-report.js";
-import { type CheckOrigin, type CheckOutcome, checkOrigin, fixedCheck, reportCoversFailures, sourceAssertion } from "./verification/check-origin-rule.js";
+import { type CheckOrigin, type CheckOutcome, checkOrigin, fixedCheck, reportCoversFailures, sourceAssertion } from "./check-origin-rule.js";
 import { checkShell } from "./check-shell.js";
-import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "./operations.js";
+import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "../../lib/operations.js";
 import { checkApprovalProblem, checkFolderProblem, checksFile, readDeclaredChecks } from "./project-checks.js";
-import { checkoutRoot } from "./checkout-root.js";
+import { checkoutRoot } from "../../change/checkout-root.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -795,7 +795,7 @@ async function restoreSource(project: string, base: string, source: string, from
 /** The changed source files other than tests, leaving out the paths moved files left and the files moved unchanged. */
 async function revertibleSources(changed: readonly string[], moves: Moves): Promise<string[]> {
   // runShell also serves model checks before the first frame; keep parser-backed classification at settlement.
-  const { isSourcePath, isTestPath } = await import("./file-changes.js");
+  const { isSourcePath, isTestPath } = await import("../../change/file-changes.js");
   const left = new Set([...moves.values()].map(({ from }) => from));
   return changed.filter((path) => isSourcePath(path) && !isTestPath(path) && !left.has(path) && moves.get(path)?.unchanged !== true).sort();
 }

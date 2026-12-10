@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import type { StopRecord } from "../src/hook.js";
+import type { StopRecord } from "../src/hooks/hook.js";
 
 /**
  * Summarizes the Claude Code Stop hook's log (`StopRecord`), which each

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, lstatSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { parseJson } from "./json.js";
+import { parseJson } from "../../lib/json.js";
 import { confinedPath, normalizeReportPath } from "./test-report.js";
 
 export const checksFile = ".tesota/checks.json";

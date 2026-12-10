@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchCommand, runProcess } from "../src/process.js";
+import { launchCommand, runProcess } from "../src/lib/process.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 /** A Node process that starts another, as `lsc` starts Dafny, which records its id and runs until stopped. */

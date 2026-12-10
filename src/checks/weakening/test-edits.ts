@@ -1,8 +1,8 @@
 import { posix } from "node:path";
 import type { ts as TypeScript } from "ts-morph";
-import type { RemovedLine } from "./diff-lines.js";
-import { typescript } from "./typescript-source.js";
-import { assertionChange, type CheckChange } from "./verification/test-weakening-rule.js";
+import type { RemovedLine } from "../../change/diff-lines.js";
+import { typescript } from "../../change/typescript-source.js";
+import { assertionChange, type CheckChange } from "./test-weakening-rule.js";
 
 /**
  * What a test edit did to one test that may weaken it, read from the

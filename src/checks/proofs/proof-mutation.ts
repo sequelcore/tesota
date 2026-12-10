@@ -1,9 +1,9 @@
 import { basename } from "node:path";
 import type { ts as TypeScript } from "ts-morph";
 import type { Contract } from "./proof-guarantees.js";
-import { typescript } from "./typescript-source.js";
-import { proveSource } from "./verification/lemmascript-verifier.js";
-import { equivalentMutant, mutantFinding } from "./verification/mutation-rule.js";
+import { typescript } from "../../change/typescript-source.js";
+import { proveSource } from "./lemmascript-verifier.js";
+import { equivalentMutant, mutantFinding } from "./mutation-rule.js";
 
 /**
  * Proof-based mutation: for each contract the change added or changed and

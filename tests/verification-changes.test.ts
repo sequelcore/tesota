@@ -1,10 +1,10 @@
 import { expect, it } from "vitest";
-import { type RemovedLine, changedLines } from "../src/diff-lines.js";
-import { commentLines, type FileChange, withGrammarComments } from "../src/file-changes.js";
-import { bodilessLemmas, weakenedEvidence } from "../src/verification-changes.js";
+import { type RemovedLine, changedLines } from "../src/change/diff-lines.js";
+import { commentLines, type FileChange, withGrammarComments } from "../src/change/file-changes.js";
+import { bodilessLemmas, weakenedEvidence } from "../src/checks/weakening/weakening.js";
 import { addsItems, assertionChange, removalCounts, testWeakens, type Token, type TokenKind }
-  from "../src/verification/test-weakening-rule.js";
-import { weakens } from "../src/verification/weakening-rule.js";
+  from "../src/checks/weakening/test-weakening-rule.js";
+import { weakens } from "../src/checks/weakening/weakening-rule.js";
 
 /** What whole files take on trust or leave out of their proofs, read as if every line were added to a base that had everything. */
 async function onTrust(files: readonly { readonly path: string; readonly content: string; readonly generated?: string }[]) {

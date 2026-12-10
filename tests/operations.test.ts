@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { noOperations, Operations } from "../src/operations.js";
+import { noOperations, Operations } from "../src/lib/operations.js";
 
 /** A tracker on a clock the test moves, in milliseconds. */
 function tracker(): { ops: Operations; advance: (ms: number) => void } {

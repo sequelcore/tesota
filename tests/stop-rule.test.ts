@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { failureSendsBack, keepsSessionBase, reusesVerification, stopBlocks, stopDecision, stopOutcome } from "../src/verification/stop-rule.js";
+import { failureSendsBack, keepsSessionBase, reusesVerification, stopBlocks, stopDecision, stopOutcome } from "../src/hooks/stop-rule.js";
 
 it("sends the agent back only when a check failed that the change caused, until it has been sent back cap times in a row", () => {
   expect(stopDecision(true, true, 0, 3)).toBe("block");

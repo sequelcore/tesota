@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { equivalenceSource, mutants } from "../src/proof-mutation.js";
-import { renderReceipt } from "../src/receipt.js";
+import { equivalenceSource, mutants } from "../src/checks/proofs/proof-mutation.js";
+import { renderReceipt } from "../src/receipt/receipt.js";
 import { arrowRequires, body, commentedRequires, expressionRequires, inside, moneyStrong, only, recursive, strong } from "./proof-mutation-fixtures.js";
 import { emptyReceipt } from "./receipts.js";
 

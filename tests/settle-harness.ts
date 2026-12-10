@@ -3,13 +3,13 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, expect } from "vitest";
-import { contentHash, type Evidence } from "../src/evidence.js";
-import type { ModelCheck } from "../src/model-check.js";
-import { checksFile } from "../src/project-checks.js";
-import { suggestChecks } from "../src/projects.js";
-import { receiptMarkdown } from "../src/pull-request-receipt.js";
-import { receiptDetailLines, receiptFindings, receiptSummary, renderReceipt, type Receipt } from "../src/receipt.js";
-import type { ProofOutcome } from "../src/verification/proof-outcome-rule.js";
+import { contentHash, type Evidence } from "../src/evidence/evidence.js";
+import type { ModelCheck } from "../src/checks/models/model-check.js";
+import { checksFile } from "../src/checks/tests/project-checks.js";
+import { suggestChecks } from "../src/checks/tests/projects.js";
+import { receiptMarkdown } from "../src/receipt/pull-request-receipt.js";
+import { receiptDetailLines, receiptFindings, receiptSummary, renderReceipt, type Receipt } from "../src/receipt/receipt.js";
+import type { ProofOutcome } from "../src/evidence/proof-outcome-rule.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 export const state: {
@@ -115,7 +115,7 @@ export async function settle(root: string, base: string = head(root), signal?: A
   const shown = spawnSync("git", ["show", `${base}:${checksFile}`], { cwd: root, encoding: "buffer" });
   const trusted = shown.status === 0 ? createHash("sha256").update(shown.stdout).digest("hex") : undefined;
   // Loaded here, not at the top: settling loads the mocked modules, whose factories import this file.
-  const { settleDiff } = await import("../src/settle.js");
+  const { settleDiff } = await import("../src/verify/settle.js");
   const receipt = await settleDiff({ cwd: root, base, checks: suggestChecks(root, trusted), ...signal === undefined ? {} : { signal } });
   if (receipt === undefined) throw new Error("nothing differs from the base");
   return receipt;
@@ -156,8 +156,8 @@ export const counterModel = (name = "Counter"): Record<string, string> => ({
     `   fault: models/Fault.cfg lock removed\n*)\n---- MODULE ${name} ----\n====\n`,
   [`models/${name}.cfg`]: "SPECIFICATION Spec\n", "models/Fault.cfg": "SPECIFICATION Spec\n" });
 
-export const lemmaScriptMock = async (original: <T>() => Promise<T>): Promise<typeof import("../src/verification/lemmascript-verifier.js")> => ({
-  ...await original<typeof import("../src/verification/lemmascript-verifier.js")>(),
+export const lemmaScriptMock = async (original: <T>() => Promise<T>): Promise<typeof import("../src/checks/proofs/lemmascript-verifier.js")> => ({
+  ...await original<typeof import("../src/checks/proofs/lemmascript-verifier.js")>(),
   proveFile: (root: string, path: string): Promise<Evidence> => {
     const { outcome, output } = scripted.get(path) ?? { outcome: "passed", output: "1 verified, 0 errors" };
     if (output === "throws") return Promise.reject(new Error("the prover broke"));
@@ -172,8 +172,8 @@ export const lemmaScriptMock = async (original: <T>() => Promise<T>): Promise<ty
   proveSource: (_name: string, source: string) => Promise.resolve(/Mutant\d*\(/u.test(source) ? "failed" : state.mutantOutcome),
 });
 
-export const modelCheckMock = async (original: <T>() => Promise<T>): Promise<typeof import("../src/model-check.js")> => {
-  const real = await original<typeof import("../src/model-check.js")>();
+export const modelCheckMock = async (original: <T>() => Promise<T>): Promise<typeof import("../src/checks/models/model-check.js")> => {
+  const real = await original<typeof import("../src/checks/models/model-check.js")>();
   return { ...real, checkModel: async (root: string, path: string, changed: readonly string[]): Promise<ModelCheck> => {
     const calls = (modelCalls.get(path) ?? 0) + 1;
     modelCalls.set(path, calls);

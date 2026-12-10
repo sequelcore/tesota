@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { declarationLimits, readDeclaredChecks } from "../src/project-checks.js";
+import { declarationLimits, readDeclaredChecks } from "../src/checks/tests/project-checks.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 function declaration(value: unknown): string {

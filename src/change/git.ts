@@ -1,6 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import { runProcess } from "./process.js";
+import { runProcess } from "../lib/process.js";
 
 const outputLimit = 16 * 1024 * 1024;
 

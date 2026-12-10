@@ -1,4 +1,4 @@
-import type { ProofOutcome } from "./proof-outcome-rule.js";
+import type { ProofOutcome } from "../../evidence/proof-outcome-rule.js";
 
 /**
  * How one TLC run of a model ended: every reachable state checked and none

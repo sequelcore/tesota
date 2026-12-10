@@ -1,7 +1,7 @@
-import { currentContent } from "./evidence.js";
-import { git, headCommit, pathBlobs } from "./git.js";
-import type { Subject } from "./pull-request-receipt.js";
-import type { Receipt } from "./receipt.js";
+import { currentContent } from "../evidence/evidence.js";
+import { git, headCommit, pathBlobs } from "../change/git.js";
+import type { Subject } from "../receipt/pull-request-receipt.js";
+import type { Receipt } from "../receipt/receipt.js";
 
 /** An `origin` remote as an HTTPS URL without `.git`: `git@host:owner/repo.git` and `ssh://git@host/owner/repo` included. */
 function httpsRepository(remote: string): string | undefined {

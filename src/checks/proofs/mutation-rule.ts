@@ -1,4 +1,4 @@
-import type { ProofOutcome } from "./proof-outcome-rule.js";
+import type { ProofOutcome } from "../../evidence/proof-outcome-rule.js";
 
 /**
  * What one mutant's proof says about the contract it was proved under: a

@@ -1,17 +1,17 @@
 import { stripVTControlCharacters } from "node:util";
-import { type Evidence, proofSummary, staleEvidenceWords } from "./evidence.js";
-import type { ProjectChecks } from "./projects.js";
-import type { UncoveredLines } from "./proof-coverage.js";
-import type { ContractStrength } from "./proof-guarantees.js";
-import type { Counterexample, ModelCheck, ModelLink } from "./model-check.js";
-import { modelOwnFiles } from "./model-files.js";
-import type { ChangeLines, LineCount } from "./change-lines.js";
-import type { TestEdit, WeakenedTest } from "./test-edits.js";
-import type { CommandRun, TestExercise } from "./test-rung.js";
-import { addedAssumptions, type Weakening } from "./verification-changes.js";
-import type { GateVerdict } from "./verification/gate-rule.js";
-import { clock } from "./operations.js";
-import { checkEnd, decisions, methodStanding, pathCovered, runStanding, sourceCredit, type Standing, verdictTone } from "./verification/verdict-rule.js";
+import { type Evidence, proofSummary, staleEvidenceWords } from "../evidence/evidence.js";
+import type { ProjectChecks } from "../checks/tests/projects.js";
+import type { UncoveredLines } from "../checks/proofs/proof-coverage.js";
+import type { ContractStrength } from "../checks/proofs/proof-guarantees.js";
+import type { Counterexample, ModelCheck, ModelLink } from "../checks/models/model-check.js";
+import { modelOwnFiles } from "../checks/models/model-files.js";
+import type { ChangeLines, LineCount } from "../change/change-lines.js";
+import type { TestEdit, WeakenedTest } from "../checks/weakening/test-edits.js";
+import type { CommandRun, TestExercise } from "../checks/tests/test-rung.js";
+import { addedAssumptions, type Weakening } from "../checks/weakening/weakening.js";
+import type { GateVerdict } from "./gate-rule.js";
+import { clock } from "../lib/operations.js";
+import { checkEnd, decisions, methodStanding, pathCovered, runStanding, sourceCredit, type Standing, verdictTone } from "./verdict-rule.js";
 
 /**
  * What verification leaves the reviewer: each changed file with contracts,

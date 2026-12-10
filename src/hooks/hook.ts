@@ -2,16 +2,16 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { generatedPaths } from "./change-lines.js";
-import { git } from "./git.js";
-import { parseJson } from "./json.js";
-import { type Receipt, receiptFindings } from "./receipt.js";
-import { pathsFromBase } from "./settle.js";
-import { isSourcePath, isTestPath } from "./file-changes.js";
-import { changeCategory } from "./verification/change-category-rule.js";
-import { type Output, verifyCommand } from "./verify.js";
+import { generatedPaths } from "../change/change-lines.js";
+import { git } from "../change/git.js";
+import { parseJson } from "../lib/json.js";
+import { type Receipt, receiptFindings } from "../receipt/receipt.js";
+import { pathsFromBase } from "../verify/settle.js";
+import { isSourcePath, isTestPath } from "../change/file-changes.js";
+import { changeCategory } from "../change/change-category-rule.js";
+import { type Output, verifyCommand } from "../verify/verify.js";
 import { failureSendsBack, keepsSessionBase, reusesVerification, type StopDecision, stopBlocks, stopDecision, type StopOutcome,
-  stopOutcome } from "./verification/stop-rule.js";
+  stopOutcome } from "./stop-rule.js";
 
 /**
  * `tesota hook claude-code <session-start|stop>`: Claude Code's hooks. Session

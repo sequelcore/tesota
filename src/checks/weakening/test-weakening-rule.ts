@@ -1,4 +1,4 @@
-import type { ChangeStatus } from "../diff-lines.js";
+import type { ChangeStatus } from "../../change/diff-lines.js";
 
 /**
  * Whether a line a change removed from a test file removes or changes what

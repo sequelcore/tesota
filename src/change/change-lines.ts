@@ -2,7 +2,7 @@ import { lstat, readFile, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { gitOutput } from "./git.js";
 import { isSourcePath, isTestPath } from "./file-changes.js";
-import { type ChangeCategory, changeCategory } from "./verification/change-category-rule.js";
+import { type ChangeCategory, changeCategory } from "./change-category-rule.js";
 
 /** Lines added and removed. */
 export interface LineCount {

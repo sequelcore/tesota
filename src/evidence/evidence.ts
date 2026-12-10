@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProofOutcome } from "./verification/proof-outcome-rule.js";
+import type { ProofOutcome } from "./proof-outcome-rule.js";
 
 /** Dependency-owned clauses and selection, with source text from extract and semantic facts from info --typed. */
 export type ProofInfo = { readonly status: "unavailable"; readonly reason: string } | {

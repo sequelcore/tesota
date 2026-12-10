@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFi
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { clearTestReports, introducedTests, normalizeReportPath, parseJUnitReport, readTestResults,
-  type ReportedStatus, type TestResults } from "../src/test-report.js";
+  type ReportedStatus, type TestResults } from "../src/checks/tests/test-report.js";
 import { baseTestStatus, checkOrigin, type CheckOutcome, type ReportedTest, testOrigin,
-  type TestStatus } from "../src/verification/check-origin-rule.js";
+  type TestStatus } from "../src/checks/tests/check-origin-rule.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 it("distinguishes assertion failures from named setup errors before source credit (#669)", () => {

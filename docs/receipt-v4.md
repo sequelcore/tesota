@@ -5,8 +5,8 @@ Statement `tesota verify --json` prints. Version 4 is the current format;
 [v3](receipt-v3.md) and [v2](receipt-v2.md) remain the historical
 specifications of receipts already published. Nothing reads them.
 
-The types are in `src/receipt.ts`; the Statement is built in
-`src/pull-request-receipt.ts`. [How verification works](concepts/verification.md)
+The types are in `src/receipt/receipt.ts`; the Statement is built in
+`src/receipt/pull-request-receipt.ts`. [How verification works](concepts/verification.md)
 explains the checks. None of it records human acceptance.
 
 ## Format

@@ -1,15 +1,15 @@
 import type { ts as TypeScript } from "ts-morph";
 import { posix } from "node:path";
-import type { ChangedFile, DiffLine, RemovedLine } from "./diff-lines.js";
-import { commentLines, type FileChange, isTestPath } from "./file-changes.js";
-import { hasGrammar } from "./grammar-source.js";
+import type { ChangedFile, DiffLine, RemovedLine } from "../../change/diff-lines.js";
+import { commentLines, type FileChange, isTestPath } from "../../change/file-changes.js";
+import { hasGrammar } from "../../change/grammar-source.js";
 import { testEdits, type WeakenedTest } from "./test-edits.js";
-import { checksFile } from "./project-checks.js";
-import { packageCheckScripts } from "./projects.js";
-import { contracts, unselectedContracts } from "./proof-guarantees.js";
-import { callLines, isScriptPath, typescript } from "./typescript-source.js";
-import { addsItems, removalCounts, testWeakens, type Token, type TokenKind } from "./verification/test-weakening-rule.js";
-import { type AnnotationKind, checkScriptWeakens, weakens } from "./verification/weakening-rule.js";
+import { checksFile } from "../tests/project-checks.js";
+import { packageCheckScripts } from "../tests/projects.js";
+import { contracts, unselectedContracts } from "../proofs/proof-guarantees.js";
+import { callLines, isScriptPath, typescript } from "../../change/typescript-source.js";
+import { addsItems, removalCounts, testWeakens, type Token, type TokenKind } from "./test-weakening-rule.js";
+import { type AnnotationKind, checkScriptWeakens, weakens } from "./weakening-rule.js";
 
 /**
  * A change, against the base, to the evidence its result rests on:

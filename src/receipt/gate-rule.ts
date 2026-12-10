@@ -1,4 +1,4 @@
-import type { ProofOutcome } from "./proof-outcome-rule.js";
+import type { ProofOutcome } from "../evidence/proof-outcome-rule.js";
 
 /**
  * How a proof, command or model check counts toward the receipt, from how it
