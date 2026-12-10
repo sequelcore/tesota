@@ -13,7 +13,10 @@ explains the checks. None of it records human acceptance.
 
 New writers emit `version: 4`. Markdown and JSON describe the same record.
 The change is everything in the checkout that differs from `base`, committed
-or not; the receipt states no other way of measuring it. Optional fields are
+or not; the receipt states no other way of measuring it. A file moved with at
+least half its content kept, as Git's rename detection finds it, is compared
+with the base where the base holds it, not counted as deleted and added.
+Optional fields are
 absent, never `null`, unless a field says otherwise. Timestamps are ISO 8601
 in UTC. Paths are relative to the project folder, with `/`.
 
@@ -114,7 +117,7 @@ is empty. A stopped receipt is an inventory, never a verification pass.
 | `exercises` | TestExercise[] | Each changed or added test file run over the base |
 | `models` | ModelResult[], optional | Each design model whose own files or covered files the change touched, checked with TLC. Describes what the check established about its declared abstraction. Absent when the change touched no model |
 | `unheaded` | string[], optional | TLA+ (with a `.cfg` beside it) and Quint files the change touched that declare no `tesota-model` header and no model names as a fault, so nothing checked them |
-| `unverified` | string[] | Changed files no proof's evidence covers, other than test files, files whose changed lines are all blank or comment-only, and design models' own files accounted for by `models` |
+| `unverified` | string[] | Changed files no proof's evidence covers, other than test files, files whose changed lines are all blank or comment-only, design models' own files accounted for by `models`, and, unless a proof checked them, the path a moved file left and a file moved unchanged |
 | `uncovered` | UncoveredLines[] | The changed lines of each TypeScript file that proved that no contract's proof covers. Empty when `weakened` is a string |
 | `selectedChecks` | SelectedChecks[] | The projects whose commands verification selected, from discovery or from `.tesota/checks.json` as the base commits it |
 
@@ -252,7 +255,7 @@ The `outcome` values are:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `path` | string | The test file |
-| `provenance` | `"added"` or `"changed"` | `changed` when the base held the file and the change changed it; `added` when the change added it, so what it expects is the change's own |
+| `provenance` | `"added"` or `"changed"` | `changed` when the base held the file, where it was for a moved one, and the change changed it; `added` when the change added it, so what it expects is the change's own |
 | `sensitivity` | `"fails_then_passes"`, `"passes_on_base"` or `"unknown"` | Whether the test detects the change, passes without it, or could not be measured reliably |
 | `reason` | string | Why, in words |
 | `sources` | string[], optional | Changed source paths whose isolated reversion produced a reported assertion failure in this test file |

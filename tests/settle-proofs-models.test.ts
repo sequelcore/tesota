@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { subjectOf } from "../src/pull-request-receipt.js";
 import { receiptDecisions, receiptFindings, receiptStanding, renderReceipt } from "../src/receipt.js";
 import { commandVerdict, gateVerdict } from "../src/verification/gate-rule.js";
-import { commit, contract, counterModel, expectStaleReceipt, facts, head, modelCalls, project, repository, scripted, scriptedModels, settle, state,
+import { commit, contract, counterModel, expectStaleReceipt, facts, git, head, modelCalls, project, repository, scripted, scriptedModels, settle, state,
   useSettleHarness, write } from "./settle-harness.js";
 
 vi.mock("../src/verification/lemmascript-verifier.js", async (original) =>
@@ -224,6 +224,63 @@ it("never fails a receipt when TLC cannot check a model, and says why", async ()
   expect(receipt.codeEvidence.models?.[0]?.verdict).toBe("not_run");
   expect(receiptFindings(receipt).find(({ check }) => check === "model")).toMatchObject({ standing: "gap", label: "Model not checked" });
   expect(receiptDecisions(receipt)).toBe(0);
+});
+
+it("settles a proved file moved unchanged with its proof and test as nothing to prove, measure or flag", async () => {
+  const root = repository({ "src/rule.ts": contract, "src/rule.dfy": "// proof\n", "src/rule.dfy.gen": "// generated\n",
+    "src/rule.test.ts": "it('f', () => { expect(f()).toBe(0); });\n", "notes.md": "# Notes\n" });
+  const base = head(root);
+  git(root, "mv", "src", "lib");
+  commit(root, "move");
+  const receipt = await settle(root, base);
+  expect(receipt.codeEvidence.proofs).toEqual([]);
+  expect(receipt.specificationEvidence.contracts).toEqual([]);
+  expect(receipt.specificationEvidence.weakened).toEqual([]);
+  expect(receipt.codeEvidence.unverified).toEqual([]);
+  expect(receipt.codeEvidence.exercises).toEqual([]);
+  // The inventory still names both paths of each move, as a commit's content is checked against it.
+  expect(receipt.changed === "unreadable" ? "unreadable" : receipt.changed.map(({ path, blob }) => [path, blob === null])).toEqual([
+    ["lib/rule.dfy", false], ["lib/rule.dfy.gen", false], ["lib/rule.test.ts", false], ["lib/rule.ts", false],
+    ["src/rule.dfy", true], ["src/rule.dfy.gen", true], ["src/rule.test.ts", true], ["src/rule.ts", true]]);
+});
+
+it("proves a file moved unchanged whose proof stayed behind, and measures none of its contracts", async () => {
+  const root = repository({ "src/rule.ts": contract, "src/rule.dfy": "// proof\n", "notes.md": "# Notes\n" });
+  const base = head(root);
+  mkdirSync(join(root, "lib"));
+  git(root, "mv", "src/rule.ts", "lib/rule.ts");
+  commit(root, "move the source alone");
+  const receipt = await settle(root, base);
+  expect(receipt.codeEvidence.proofs).toMatchObject([{ path: "lib/rule.ts", verdict: "passed" }]);
+  expect(receipt.specificationEvidence.contracts).toEqual([]);
+  expect(receipt.specificationEvidence.weakened).toEqual([]);
+});
+
+it("measures only the contracts a moved and edited file changed, against its base path", async () => {
+  const rules = "//@ ensures \\result >= 0\nexport function f(): number {\n  return 0;\n}\n\n" +
+    "//@ ensures \\result >= 1\nexport function g(): number {\n  return 1;\n}\n";
+  const root = repository({ "src/rules.ts": rules, "notes.md": "# Notes\n" });
+  const base = head(root);
+  rmSync(join(root, "src"), { recursive: true });
+  write(root, { "lib/rules.ts": rules.replace("//@ ensures \\result >= 1\n", "//@ ensures \\result >= 1\n//@ ensures \\result <= 1\n") });
+  commit(root, "move and strengthen g");
+  const receipt = await settle(root, base);
+  expect(receipt.codeEvidence.proofs).toMatchObject([{ path: "lib/rules.ts", verdict: "passed" }]);
+  expect(receipt.specificationEvidence.contracts.map(({ path, name }) => [path, name])).toEqual([["lib/rules.ts", "g"]]);
+  expect(receipt.specificationEvidence.weakened).toEqual([]);
+  expect(receipt.codeEvidence.uncovered).toEqual([{ path: "lib/rules.ts", lines: [] }]);
+});
+
+it("compares a moved and edited test file with its base version", async () => {
+  const test = "it('f', () => {\n  expect(f()).toBe(0);\n  expect(f()).not.toBe(1);\n  expect(f()).toBeGreaterThan(-1);\n});\n";
+  const root = repository({ "tests/rule.test.ts": test, "notes.md": "# Notes\n" });
+  const base = head(root);
+  rmSync(join(root, "tests"), { recursive: true });
+  write(root, { "test/rule.test.ts": test.replace("  expect(f()).not.toBe(1);\n", "") });
+  commit(root, "move and loosen the test");
+  const receipt = await settle(root, base);
+  expect(receipt.specificationEvidence.weakened).toMatchObject([{ path: "test/rule.test.ts", kind: "edited_test" }]);
+  expect(receipt.codeEvidence.exercises).toMatchObject([{ path: "test/rule.test.ts", provenance: "changed" }]);
 });
 
 it("lists a TLA+ model the change wrote without a header as not checked", async () => {

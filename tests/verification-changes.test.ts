@@ -455,6 +455,22 @@ it("reads each file's added and removed lines with their numbers, a removed one'
   ]);
 });
 
+it("reads a moved file from its rename section, unchanged only when the section shows no difference", () => {
+  const diff = ["diff --git a/src/same.ts b/lib/same.ts", "similarity index 100%", "rename from src/same.ts", "rename to lib/same.ts",
+    "diff --git a/src/edited.ts b/lib/edited.ts", "similarity index 80%", "rename from src/edited.ts", "rename to lib/edited.ts",
+    "--- a/src/edited.ts", "+++ b/lib/edited.ts", "@@ -2 +2 @@", "-old", "+new",
+    "diff --git a/img.png b/art/img.png", "similarity index 90%", "rename from img.png", "rename to art/img.png",
+    "Binary files a/img.png and b/art/img.png differ", ""].join("\n");
+  expect(changedLines(diff, [{ path: "lib/same.ts", status: "modified", from: "src/same.ts" },
+    { path: "lib/edited.ts", status: "modified", from: "src/edited.ts" }, { path: "art/img.png", status: "modified", from: "img.png" },
+    { path: "lib/unshown.ts", status: "modified", from: "src/unshown.ts" }]).map(({ path, moved, added }) => [path, moved, added.length])).toEqual([
+    ["lib/same.ts", { from: "src/same.ts", unchanged: true }, 0],
+    ["lib/edited.ts", { from: "src/edited.ts", unchanged: false }, 1],
+    ["art/img.png", { from: "img.png", unchanged: false }, 0],
+    ["lib/unshown.ts", { from: "src/unshown.ts", unchanged: false }, 0],
+  ]);
+});
+
 it("flags weakened contracts, added assumptions and deleted or edited tests, and nothing else", async () => {
   expect((await weakenedEvidence([
     { path: "src/policy.ts", status: "modified",

@@ -16,6 +16,11 @@ check.
 | Weakened evidence | Always: loosened contracts, deleted or skipped tests, changed check scripts |
 | Coverage | Always: changed lines nothing covers |
 
+A file moved with at least half its content kept counts as moved, not
+deleted and added: Tesota compares it with the base where it was. A file
+moved unchanged, with its proof moved alongside, is neither proved, tested
+for exercise nor measured again, and leaves no flag.
+
 ## Prove it: contracts
 
 Write LemmaScript annotations above a TypeScript function:
