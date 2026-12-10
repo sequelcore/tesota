@@ -1,6 +1,6 @@
 {
   "name": "tesota",
-  "version": "0.1.0-alpha.13",
+  "version": "0.1.0-alpha.14",
   "description": "Keeps Claude Code from finishing a turn while tesota verify finds a failing check, and teaches the agent to write the proofs it checks. Needs the tesota command on the PATH.",
   "author": { "name": "Sequel" },
   "homepage": "https://github.com/sequelcore/tesota",
