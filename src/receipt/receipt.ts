@@ -1,13 +1,13 @@
 import { stripVTControlCharacters } from "node:util";
 import { type Evidence, proofSummary, staleEvidenceWords } from "../evidence/evidence.js";
-import type { ProjectChecks } from "../checks/tests/projects.js";
+import type { ProjectChecks } from "../checks/suites/projects.js";
 import type { UncoveredLines } from "../checks/proofs/proof-coverage.js";
 import type { ContractStrength } from "../checks/proofs/proof-guarantees.js";
 import type { Counterexample, ModelCheck, ModelLink } from "../checks/models/model-check.js";
 import { modelOwnFiles } from "../checks/models/model-files.js";
 import type { ChangeLines, LineCount } from "../change/change-lines.js";
 import type { TestEdit, WeakenedTest } from "../checks/weakening/test-edits.js";
-import type { CommandRun, TestExercise } from "../checks/tests/test-rung.js";
+import type { CommandRun, TestExercise } from "../checks/suites/test-rung.js";
 import { addedAssumptions, type Weakening } from "../checks/weakening/weakening.js";
 import type { GateVerdict } from "./gate-rule.js";
 import { clock } from "../lib/operations.js";

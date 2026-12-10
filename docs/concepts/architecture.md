@@ -14,7 +14,7 @@ verdict comes from a test, a proof or a model checker.
 | Hooks | `src/hooks/` | The Claude Code hook that runs `tesota verify` when the agent stops |
 | Verify | `src/verify/` | `tesota verify`'s options and exit codes, and settlement, which runs every check in order into one receipt |
 | Receipt | `src/receipt/` | The receipt's records and standing, as Markdown or an in-toto Statement |
-| Checks | `src/checks/` | `tests`: project checks and exercise; `proofs`: LemmaScript, contract strength and coverage; `models`: TLC; `weakening`: weakening flags |
+| Checks | `src/checks/` | `suites`: project checks and exercise; `proofs`: LemmaScript, contract strength and coverage; `models`: TLC; `weakening`: weakening flags |
 | Change | `src/change/` | What changed: the diff, its lines, its files and their language |
 | Evidence | `src/evidence/` | The record each verifier run leaves, and how a proof ended |
 | Library | `src/lib/` | Processes, JSON, operations and whether Tesota runs as a binary |

@@ -27,7 +27,7 @@ worked on.
   can be stated precisely, such as permission and budget checks,
   LemmaScript `//@` specifications taken from the requirement, and prove
   them with `lsc check --backend=dafny` (see
-  `src/checks/tests/check-origin-rule.ts`).
+  `src/checks/suites/check-origin-rule.ts`).
 
 ## Scope
 

@@ -4,8 +4,8 @@ import type { ChangedFile, DiffLine, RemovedLine } from "../../change/diff-lines
 import { commentLines, type FileChange, isTestPath } from "../../change/file-changes.js";
 import { hasGrammar } from "../../change/grammar-source.js";
 import { testEdits, type WeakenedTest } from "./test-edits.js";
-import { checksFile } from "../tests/project-checks.js";
-import { packageCheckScripts } from "../tests/projects.js";
+import { checksFile } from "../suites/project-checks.js";
+import { packageCheckScripts } from "../suites/projects.js";
 import { contracts, unselectedContracts } from "../proofs/proof-guarantees.js";
 import { callLines, isScriptPath, typescript } from "../../change/typescript-source.js";
 import { addsItems, removalCounts, testWeakens, type Token, type TokenKind } from "./test-weakening-rule.js";

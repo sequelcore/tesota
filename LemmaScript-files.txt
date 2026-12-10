@@ -4,8 +4,8 @@ src/checks/models/model-rule.ts
 src/checks/proofs/mutation-rule.ts
 src/checks/proofs/proof-cover-rule.ts
 src/checks/proofs/range-rule.ts
-src/checks/tests/check-origin-rule.ts
-src/checks/tests/project-rule.ts
+src/checks/suites/check-origin-rule.ts
+src/checks/suites/project-rule.ts
 src/checks/weakening/test-weakening-rule.ts
 src/checks/weakening/weakening-rule.ts
 src/evidence/proof-outcome-rule.ts

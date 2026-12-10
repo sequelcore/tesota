@@ -11,7 +11,7 @@ import { configOf, inProject, modelOwnFiles } from "./model-files.js";
 import { stateVariables } from "./model-state.js";
 import { noOperations, type OperationResult, type OperationSink, type OperationSpec } from "../../lib/operations.js";
 import { runProcess } from "../../lib/process.js";
-import { runShell } from "../tests/test-rung.js";
+import { runShell } from "../suites/test-rung.js";
 import { projectFiles } from "../proofs/lemmascript-verifier.js";
 import type { ProofOutcome } from "../../evidence/proof-outcome-rule.js";
 import { type FaultVerdict, type ModelRun, type Staleness, faultVerdict, modelOutcome, reportedTlcRun, staleness, tlcRun,

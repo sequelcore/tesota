@@ -21,14 +21,14 @@ Run `./node_modules/.bin/lsc check --backend=dafny` to check the full list.
 
 | File | What it decides | Re-prove |
 | --- | --- | --- |
-| [`src/checks/tests/check-origin-rule.ts`](../../src/checks/tests/check-origin-rule.ts) | Failure attribution, observed fixes, source assertions and report completeness | `lsc check --backend=dafny src/checks/tests/check-origin-rule.ts` |
+| [`src/checks/suites/check-origin-rule.ts`](../../src/checks/suites/check-origin-rule.ts) | Failure attribution, observed fixes, source assertions and report completeness | `lsc check --backend=dafny src/checks/suites/check-origin-rule.ts` |
 | [`src/change/comment-line-rule.ts`](../../src/change/comment-line-rule.ts) | Whether a parsed line contains only a comment | `lsc check --backend=dafny src/change/comment-line-rule.ts` |
 | [`src/checks/proofs/proof-cover-rule.ts`](../../src/checks/proofs/proof-cover-rule.ts) | Whether a changed line lies within a proved, unnarrowed contract | `lsc check --backend=dafny src/checks/proofs/proof-cover-rule.ts` |
 | [`src/checks/proofs/range-rule.ts`](../../src/checks/proofs/range-rule.ts) | How sorted line numbers form consecutive ranges | `lsc check --backend=dafny src/checks/proofs/range-rule.ts` |
 | [`src/evidence/proof-outcome-rule.ts`](../../src/evidence/proof-outcome-rule.ts) | Whether a proof passed, failed, verified nothing or could not finish | `lsc check --backend=dafny src/evidence/proof-outcome-rule.ts` |
 | [`src/receipt/gate-rule.ts`](../../src/receipt/gate-rule.ts) | Whether a proof, command or model check passed, failed, did not run or failed as the base does | `lsc check --backend=dafny src/receipt/gate-rule.ts` |
 | [`src/checks/weakening/weakening-rule.ts`](../../src/checks/weakening/weakening-rule.ts) | Whether annotation or check-script changes may weaken evidence | `lsc check --backend=dafny src/checks/weakening/weakening-rule.ts` |
-| [`src/checks/tests/project-rule.ts`](../../src/checks/tests/project-rule.ts) | Project selection and path ownership | `lsc check --backend=dafny src/checks/tests/project-rule.ts` |
+| [`src/checks/suites/project-rule.ts`](../../src/checks/suites/project-rule.ts) | Project selection and path ownership | `lsc check --backend=dafny src/checks/suites/project-rule.ts` |
 | [`src/checks/proofs/mutation-rule.ts`](../../src/checks/proofs/mutation-rule.ts) | Whether a mutation is rejected, survives or is proved equivalent | `lsc check --backend=dafny src/checks/proofs/mutation-rule.ts` |
 | [`src/checks/weakening/test-weakening-rule.ts`](../../src/checks/weakening/test-weakening-rule.ts) | Whether test edits remove checks, loosen assertions or only extend safe lists | `lsc check --backend=dafny src/checks/weakening/test-weakening-rule.ts` |
 | [`src/receipt/verdict-rule.ts`](../../src/receipt/verdict-rule.ts) | Path-specific source credit, mechanical receipt standing, the Statement's result and `tesota verify`'s exit code | `lsc check --backend=dafny src/receipt/verdict-rule.ts` |
