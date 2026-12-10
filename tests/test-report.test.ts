@@ -1,18 +1,14 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { clearTestReports, introducedTests, normalizeReportPath, parseJUnitReport, readTestResults,
   type ReportedStatus, type TestResults } from "../src/test-report.js";
 import { baseTestStatus, checkOrigin, type CheckOutcome, type ReportedTest, testOrigin,
   type TestStatus } from "../src/verification/check-origin-rule.js";
-
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+import { temporaryFolder } from "./temporary-folder.js";
 
 it("distinguishes assertion failures from named setup errors before source credit (#669)", () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-assertion-report-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-assertion-report-");
   writeFileSync(join(root, "results.xml"), '<testsuite tests="2" name="value.test.ts">' +
     '<testcase name="assertion"><failure type="AssertionError"/></testcase>' +
     '<testcase name="setup"><failure type="TypeError"/></testcase></testsuite>');
@@ -21,8 +17,7 @@ it("distinguishes assertion failures from named setup errors before source credi
 });
 
 it("keeps Jest assertions in different files distinct and refuses malformed native reports", () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-jest-report-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-jest-report-");
   // Jest names suites by real path; tmpdir() may be behind a link or a short name.
   const real = realpathSync.native(root);
   const report = { testResults: [
@@ -43,9 +38,8 @@ it("keeps Jest assertions in different files distinct and refuses malformed nati
 });
 
 it("reads a real Jest report of a checkout behind a link, as macOS and Windows temp folders are", () => {
-  const real = mkdtempSync(join(tmpdir(), "tesota-jest-real-"));
-  const link = `${real}-link`;
-  roots.push(real, link);
+  const real = temporaryFolder("tesota-jest-real-");
+  const link = join(temporaryFolder("tesota-jest-link-"), "checkout");
   symlinkSync(real, link, "junction");
   const fixture = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "jest-report.json"), "utf8"));
   fixture.testResults[0].name = join(realpathSync.native(real), "math.test.cjs");
@@ -56,8 +50,7 @@ it("reads a real Jest report of a checkout behind a link, as macOS and Windows t
 });
 
 it("refuses Jest reports that leave suite/runtime or snapshot failures outside their assertions (#728)", () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-jest-errors-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-jest-errors-");
   const suite = { name: join(realpathSync.native(root), "legacy.test.js"), status: "failed",
     assertionResults: [{ fullName: "legacy", status: "failed" }] };
   for (const report of [
@@ -204,8 +197,7 @@ it.each([
 });
 
 function checkout(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), "tesota-test-report-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-test-report-");
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(join(root, path, ".."), { recursive: true });
     writeFileSync(join(root, path), content);

@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { changeLines, numstatRecords } from "../src/change-lines.js";
 import { atCommit } from "../src/test-rung.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
 const git = (root: string, ...args: string[]): string => {
   const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
@@ -21,7 +21,7 @@ const write = (root: string, files: Readonly<Record<string, string>>): void => {
 
 /** A repository with a first commit holding `files`; its commit. */
 function repository(files: Readonly<Record<string, string>>): { root: string; base: string } {
-  const root = mkdtempSync(join(tmpdir(), "tesota-lines-"));
+  const root = temporaryFolder("tesota-lines-");
   git(root, "init", "-q");
   write(root, files);
   git(root, "add", "-A");

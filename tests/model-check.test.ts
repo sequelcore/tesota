@@ -1,16 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { checkModel, modelChecker, modelContent, modelHeader, plannedModels, tlcCounterexample } from "../src/model-check.js";
 import { inProject } from "../src/model-files.js";
 import { Operations, type OperationSpec } from "../src/operations.js";
 import { counterexampleSteps, modelFinding } from "../src/receipt.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
-
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 function git(root: string, ...args: string[]): string {
   const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
@@ -58,8 +55,7 @@ const config = (locked: boolean): string => `SPECIFICATION Spec\nCONSTANT Locked
 
 /** A repository with the counter's code committed, and its model as `files` give it, uncommitted. */
 function repository(files: (base: string) => Record<string, string>): { root: string; base: string } {
-  const root = mkdtempSync(join(tmpdir(), "tesota-model-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-model-");
   write(root, { "src/counter.ts": "export async function increment(): Promise<void> {}\n" });
   git(root, "init", "-q");
   git(root, "add", "-A");
