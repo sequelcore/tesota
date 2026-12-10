@@ -1,14 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { declarationLimits, readDeclaredChecks } from "../src/project-checks.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function declaration(value: unknown): string {
-  const root = mkdtempSync(join(tmpdir(), "tesota-declarations-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-declarations-");
   mkdirSync(join(root, ".tesota"));
   writeFileSync(join(root, ".tesota/checks.json"), JSON.stringify(value));
   return root;

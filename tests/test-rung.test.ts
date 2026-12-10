@@ -1,15 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as realTimeout } from "node:timers/promises";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 import { owningProjects, suggestChecks } from "../src/projects.js";
 import { exerciseTests, exerciseSourcePaths, runCommands, runShell } from "../src/test-rung.js";
 import { noOperations } from "../src/operations.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 /** A command whose shell starts a Node process that records its id and runs until stopped. */
 const lingering = "node -e \"require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000)\"";
@@ -37,9 +35,7 @@ function alive(pid: number): boolean {
 }
 
 function folder(): string {
-  const root = mkdtempSync(join(tmpdir(), "tesota-shell-"));
-  roots.push(root);
-  return root;
+  return temporaryFolder("tesota-shell-");
 }
 
 /** A Git repository holding only `math.ts` and a `package.json` whose tests are Bun's, with no tests; its commit. */

@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
@@ -179,8 +178,6 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
     if (existsSync(pid)) left.push(...lineage(Number(readFileSync(pid, "utf8").split(" ")[0])));
     for (const id of left) { try { process.kill(id, "SIGKILL"); } catch { /* gone */ } }
     for (const end = Date.now() + 10_000; left.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
-    // Windows can release a process's working folder a little after it has ended; Node 24.15's `rmSync` ignores `maxRetries`.
-    await rm(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
   }
 }, 120_000);
 

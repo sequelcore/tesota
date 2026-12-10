@@ -1,19 +1,16 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
 import { contentHash } from "../src/evidence.js";
 import { annotations, proofSources, proveFile, unreadSpecifications } from "../src/verification/lemmascript-verifier.js";
 import { sourceInfo } from "../src/verification/lemmascript-verifier.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const dafny = spawnSync("dafny", ["--version"], { encoding: "utf8" }).status === 0;
 
 function project(files: Readonly<Record<string, string>>): string {
-  const root = mkdtempSync(join(tmpdir(), "tesota-lemmascript-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-lemmascript-");
   for (const [path, content] of Object.entries(files)) writeFileSync(join(root, path), content);
   return root;
 }
@@ -51,8 +48,7 @@ it("reads class-method attachment and forced purity from the dependency (#772)",
 });
 
 it("maps a proof to its source as lsc config does, beside it or mirrored under any proof-dir of the project (#403)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-lemmascript-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-lemmascript-");
   const files = { "lemmascript.json": JSON.stringify({ "proof-dir": "proofs" }), "src/a/rule.ts": "export const a = 1;\n",
     "lib/lemmascript.json": "{}", "lib/near.ts": "export const b = 1;\n",
     "app/lemmascript.json": JSON.stringify({ "proof-dir": "../app-proofs" }), "app/x/main.ts": "export const c = 1;\n" };
@@ -93,15 +89,13 @@ function otherName(root: string): string {
   if (process.platform === "win32") {
     return spawnSync("cmd", ["/d", "/c", `for %I in ("${root}") do @echo %~sI`], { encoding: "utf8", windowsVerbatimArguments: true }).stdout.trim();
   }
-  const link = join(mkdtempSync(join(tmpdir(), "tesota-lemmascript-link-")), "project");
-  roots.push(dirname(link));
+  const link = join(temporaryFolder("tesota-lemmascript-link-"), "project");
   symlinkSync(root, link);
   return link;
 }
 
 it("maps a proof to its source in a project reached by another name, whose proof folder is not made yet (#472)", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-lemmascript-long-folder-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-lemmascript-long-folder-");
   mkdirSync(join(root, "src"));
   writeFileSync(join(root, "lemmascript.json"), JSON.stringify({ "proof-dir": "proofs" }));
   writeFileSync(join(root, "src", "rule.ts"), "export const a = 1;\n");
