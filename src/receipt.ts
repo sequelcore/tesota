@@ -8,7 +8,7 @@ import { modelOwnFiles } from "./model-files.js";
 import type { ChangeLines, LineCount } from "./change-lines.js";
 import type { TestEdit, WeakenedTest } from "./test-edits.js";
 import type { CommandRun, TestExercise } from "./test-rung.js";
-import type { Weakening } from "./verification-changes.js";
+import { addedAssumptions, type Weakening } from "./verification-changes.js";
 import type { GateVerdict } from "./verification/gate-rule.js";
 import { clock } from "./operations.js";
 import { checkEnd, decisions, methodStanding, pathCovered, runStanding, sourceCredit, type Standing, verdictTone } from "./verification/verdict-rule.js";
@@ -99,18 +99,6 @@ export type Receipt = Omit<ReceiptFacts, GroupedField> & {
 
 /** A model's check and the verdict on it (`gateVerdict`). */
 export type ModelResult = ModelCheck & { readonly verdict: GateVerdict };
-
-/**
- * How many assumptions the change added to the files a proof checked
- * (`files`, its TypeScript source and its `.dfy`): an `//@ assume` in the
- * source, or an `assume`, `{:axiom}` or lemma without a body in the `.dfy`,
- * such as each `//@ extern` adds. The proof holds only given them. None when
- * the change could not be read, which the receipt reports instead.
- */
-export function addedAssumptions(files: readonly string[], weakened: ReceiptFacts["weakened"]): number {
-  return typeof weakened === "string" ? 0
-    : weakened.filter((change) => change.kind === "added_assume" && files.includes(change.path)).length;
-}
 
 const none: LineCount = { added: 0, removed: 0 };
 

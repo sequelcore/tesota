@@ -7,7 +7,7 @@ import { git } from "./git.js";
 import { parseJson } from "./json.js";
 import { type Receipt, receiptFindings } from "./receipt.js";
 import { pathsFromBase } from "./settle.js";
-import { isSourcePath, isTestPath } from "./verification-changes.js";
+import { isSourcePath, isTestPath } from "./file-changes.js";
 import { changeCategory } from "./verification/change-category-rule.js";
 import { type Output, verifyCommand } from "./verify.js";
 import { failureSendsBack, keepsSessionBase, reusesVerification, type StopDecision, stopBlocks, stopDecision, type StopOutcome,

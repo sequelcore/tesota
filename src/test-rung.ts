@@ -795,7 +795,7 @@ async function restoreSource(project: string, base: string, source: string, from
 /** The changed source files other than tests, leaving out the paths moved files left and the files moved unchanged. */
 async function revertibleSources(changed: readonly string[], moves: Moves): Promise<string[]> {
   // runShell also serves model checks before the first frame; keep parser-backed classification at settlement.
-  const { isSourcePath, isTestPath } = await import("./verification-changes.js");
+  const { isSourcePath, isTestPath } = await import("./file-changes.js");
   const left = new Set([...moves.values()].map(({ from }) => from));
   return changed.filter((path) => isSourcePath(path) && !isTestPath(path) && !left.has(path) && moves.get(path)?.unchanged !== true).sort();
 }

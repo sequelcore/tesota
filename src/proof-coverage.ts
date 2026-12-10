@@ -1,9 +1,9 @@
 import { contracts } from "./proof-guarantees.js";
-import { addedAssumptions } from "./receipt.js";
-import { commentLines, type FileChange, type Weakening } from "./verification-changes.js";
+import { commentLines, type FileChange } from "./file-changes.js";
+import { addedAssumptions, type Weakening } from "./verification-changes.js";
 import { proofCovered } from "./verification/proof-cover-rule.js";
 import { ranges } from "./verification/range-rule.js";
-import type { ProofInfo } from "./verification/lemmascript-verifier.js";
+import type { ProofInfo } from "./evidence.js";
 
 /** The changed lines of a file that proved that no contract's proof covers, as inclusive ranges in the file as changed. */
 export interface UncoveredLines {

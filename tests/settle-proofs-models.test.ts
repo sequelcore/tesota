@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { subjectOf } from "../src/pull-request-receipt.js";
+import { subjectOf } from "../src/subject.js";
 import { receiptDecisions, receiptFindings, receiptStanding, renderReceipt } from "../src/receipt.js";
 import { commandVerdict, gateVerdict } from "../src/verification/gate-rule.js";
 import { commit, contract, counterModel, expectStaleReceipt, facts, git, head, modelCalls, project, repository, scripted, scriptedModels, settle, state,

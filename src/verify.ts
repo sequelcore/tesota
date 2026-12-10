@@ -7,9 +7,10 @@ import { checkoutRoot } from "./checkout-root.js";
 import { git } from "./git.js";
 import { checksFile } from "./project-checks.js";
 import { suggestChecks } from "./projects.js";
-import { receiptMarkdown, receiptStatement, subjectOf } from "./pull-request-receipt.js";
+import { receiptMarkdown, receiptStatement } from "./pull-request-receipt.js";
 import { type Receipt, receiptStanding } from "./receipt.js";
 import { settleDiff } from "./settle.js";
+import { subjectOf } from "./subject.js";
 import { statementResult, verifyExit } from "./verification/verdict-rule.js";
 
 /**

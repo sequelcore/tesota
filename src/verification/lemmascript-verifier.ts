@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, relative } from "node:path";
-import { type Evidence, contentHash } from "../evidence.js";
+import { type Evidence, contentHash, type ProofInfo } from "../evidence.js";
 import { type ProcessRun, runProcess } from "../process.js";
 import { inBinary } from "../binary.js";
 import { parseJson } from "../json.js";
@@ -13,14 +13,6 @@ import type { ts as TypeScript } from "ts-morph";
 const timeoutMs = 5 * 60_000;
 const limits = "Proves only the annotated properties of the translated functions, within LemmaScript's supported " +
   "TypeScript subset. It says nothing about unannotated code, or whether the properties are what was asked.";
-
-/** Dependency-owned clauses and selection, with source text from extract and semantic facts from info --typed. */
-export type ProofInfo = { readonly status: "unavailable"; readonly reason: string } | {
-  readonly status: "read";
-  readonly functions: readonly { readonly name: string; readonly clauses: readonly string[]; readonly bodyClauses: readonly string[] }[];
-  readonly trusted: readonly { readonly name: string; readonly annotation: string }[];
-  readonly semanticGap?: string;
-};
 
 const object = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");

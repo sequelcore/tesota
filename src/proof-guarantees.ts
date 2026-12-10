@@ -2,7 +2,8 @@ import type { ts as TypeScript } from "ts-morph";
 import { noOperations, type OperationSink } from "./operations.js";
 import { type MutationResult, mutateContract } from "./proof-mutation.js";
 import { typescript } from "./typescript-source.js";
-import { type ProofInfo, sourceInfo } from "./verification/lemmascript-verifier.js";
+import type { ProofInfo } from "./evidence.js";
+import { sourceInfo } from "./verification/lemmascript-verifier.js";
 
 /**
  * How strong the contracts a change added or changed are, once they proved:

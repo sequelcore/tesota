@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { type RemovedLine, changedLines } from "../src/diff-lines.js";
-import { bodilessLemmas, commentLines, type FileChange, weakenedEvidence, withGrammarComments }
-  from "../src/verification-changes.js";
+import { commentLines, type FileChange, withGrammarComments } from "../src/file-changes.js";
+import { bodilessLemmas, weakenedEvidence } from "../src/verification-changes.js";
 import { addsItems, assertionChange, removalCounts, testWeakens, type Token, type TokenKind }
   from "../src/verification/test-weakening-rule.js";
 import { weakens } from "../src/verification/weakening-rule.js";
