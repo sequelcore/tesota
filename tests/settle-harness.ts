@@ -1,9 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect } from "vitest";
+import { beforeEach, expect } from "vitest";
 import { contentHash, type Evidence } from "../src/evidence.js";
 import type { ModelCheck } from "../src/model-check.js";
 import { checksFile } from "../src/project-checks.js";
@@ -11,6 +10,7 @@ import { suggestChecks } from "../src/projects.js";
 import { receiptMarkdown } from "../src/pull-request-receipt.js";
 import { receiptDetailLines, receiptFindings, receiptSummary, renderReceipt, type Receipt } from "../src/receipt.js";
 import type { ProofOutcome } from "../src/verification/proof-outcome-rule.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
 export const state: {
   mutantOutcome: ProofOutcome;
@@ -25,8 +25,6 @@ export const scripted: Map<string, { outcome: ProofOutcome; output: string }> = 
 export const scriptedModels: Map<string, (calls: number) => Pick<ModelCheck, "run" | "faults"> & { outcome: ProofOutcome }> = new Map();
 
 export const modelCalls: Map<string, number> = new Map();
-
-const roots: string[] = [];
 
 export function expectStaleReceipt(recorded: Receipt, check: "tests" | "proof", label: string, subject: string): void {
   // Output is not the source of staleness: presentation must use recorded facts.
@@ -71,9 +69,7 @@ export function commit(root: string, message: string): void {
 
 /** A new empty folder, removed after the test. */
 export function folder(): string {
-  const root = mkdtempSync(join(tmpdir(), "tesota-settle-"));
-  roots.push(root);
-  return root;
+  return temporaryFolder("tesota-settle-");
 }
 
 /** A repository with these files committed, in `root` or a new folder. */
@@ -197,8 +193,5 @@ export const modelCheckMock = async (original: <T>() => Promise<T>): Promise<typ
 export function useSettleHarness(): void {
   beforeEach(() => {
     scripted.clear(); scriptedModels.clear(); modelCalls.clear(); state.mutantOutcome = "failed"; state.regenerates = false;
-  });
-  afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   });
 }

@@ -34,14 +34,29 @@ async function stuckSettlement(): Promise<{ root: string; controller: AbortContr
   write(root, { "notes.md": "# Changed\n" });
   const controller = new AbortController();
   const settling = settle(root, head(root), controller.signal);
-  await vi.waitFor(() => { expect(existsSync(started)).toBe(true); }, { timeout: 20_000, interval: 50 });
+  try {
+    await vi.waitFor(() => { expect(existsSync(started)).toBe(true); }, { timeout: 20_000, interval: 50 });
+  } catch (error) {
+    // The settlement goes on in the folder: stopped, and its processes with it, before the folder is removed.
+    controller.abort();
+    await settling.catch(() => undefined);
+    throw error;
+  }
   return { root, controller, settling };
 }
 
-/** Runs fake timers past the inventory's limit until `settling` settles, or 20 s of real time pass. */
-async function pastTheLimit(settling: Promise<Receipt>): Promise<Receipt | undefined> {
+/**
+ * Runs fake timers past the inventory's limit until `settling` settles, or
+ * 20 s of real time pass, once `inventoryBegun`: until then the stop is
+ * waiting, in real time, for the typecheck's processes to end, and moving
+ * the clock would cut that wait short and leave them in the folder.
+ */
+async function pastTheLimit(settling: Promise<Receipt>, inventoryBegun: () => boolean): Promise<Receipt | undefined> {
   let receipt: Receipt | undefined;
   void settling.then((settled) => { receipt = settled; });
+  for (const begun = performance.now(); !inventoryBegun() && performance.now() - begun < 20_000;) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
   for (const begun = performance.now(); receipt === undefined && performance.now() - begun < 20_000;) {
     await vi.advanceTimersByTimeAsync(STOP_INVENTORY_TIME_LIMIT_MS);
     await new Promise((resolve) => setImmediate(resolve));
@@ -180,8 +195,9 @@ it("settles a stop whose inventory Git never answers, saying the inventory ran p
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     controller.abort();
-    const receipt = await pastTheLimit(settling);
-    expect(gitCalls.mock.calls.length + outputCalls.mock.calls.length).toBeGreaterThan(0);
+    const inventoryBegun = (): boolean => gitCalls.mock.calls.length + outputCalls.mock.calls.length > 0;
+    const receipt = await pastTheLimit(settling, inventoryBegun);
+    expect(inventoryBegun()).toBe(true);
     expect(receipt).toMatchObject({ changed: "unreadable", lines: "unreadable", reason: "the inventory ran past its time limit",
       codeEvidence: { proofs: [], tests: [] } });
     expect(receiptStanding(receipt as Receipt)).toBe("incomplete");

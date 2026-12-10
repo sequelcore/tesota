@@ -1,24 +1,19 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { below, builtIn, checkScript, holds, owner, pinnedIn } from "../src/verification/project-rule.js";
 import { findProjects, inFolder, owningProjects, packageTest, suggestChecks } from "../src/projects.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
 /**
  * Projects found at the root or in folders below it, and the checks
  * suggested for each, run from its own folder.
  */
-const roots: string[] = [];
-afterEach(async () => {
-  vi.unstubAllEnvs();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-});
+afterEach(() => { vi.unstubAllEnvs(); });
 
 /** A `PATH` holding only these programs, so a package without a lockfile does not depend on the machine's. */
 async function onPath(...programs: string[]): Promise<void> {
-  const bin = await mkdtemp(join(tmpdir(), "tesota-path-"));
-  roots.push(bin);
+  const bin = temporaryFolder("tesota-path-");
   for (const program of programs) {
     if (process.platform === "win32") await writeFile(join(bin, `${program}.cmd`), "@echo off\r\n");
     else await writeFile(join(bin, program), "#!/bin/sh\n", { mode: 0o755 });
@@ -30,8 +25,7 @@ async function onPath(...programs: string[]): Promise<void> {
 beforeEach(async () => { await onPath("npm"); });
 
 async function repository(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "tesota-projects-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-projects-");
   for (const [path, content] of Object.entries(files)) {
     await mkdir(join(root, path, ".."), { recursive: true });
     await writeFile(join(root, path), content);

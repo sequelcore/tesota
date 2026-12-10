@@ -1,16 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { launchCommand, runProcess } from "../src/process.js";
-
-const roots: string[] = [];
-// Windows can release a stopped process's working folder a little after the process has ended.
-// Bound cleanup retries; persistent failures still fail the suite. `rm`, as Node 24.15's `rmSync` ignores `maxRetries`.
-afterEach(async () => {
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 });
-});
+import { temporaryFolder } from "./temporary-folder.js";
 
 /** A Node process that starts another, as `lsc` starts Dafny, which records its id and runs until stopped. */
 const parent = "require('child_process').spawn(process.execPath, ['-e', " +
@@ -30,8 +22,7 @@ function alive(pid: number): boolean {
 }
 
 it("stops the processes a cancelled process started, as a verifier's Dafny", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-process-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-process-");
   const controller = new AbortController();
   const running = runProcess(process.execPath, ["-e", parent], root, controller.signal, 60_000);
   expect(await until(() => existsSync(join(root, "pid")) && readFileSync(join(root, "pid"), "utf8") !== "")).toBe(true);
@@ -44,8 +35,7 @@ it("stops the processes a cancelled process started, as a verifier's Dafny", asy
 });
 
 it("ends a cancelled run although a process that escaped the stop still holds its output", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-process-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-process-");
   // The run's process starts one that starts a third with the same output and exits, so the third has no parent
   // in the run's tree, as when a process is started while the tree is stopped; it records its id and runs on.
   writeFileSync(join(root, "escaped.js"), "require('fs').writeFileSync('pid', String(process.pid)); setInterval(() => {}, 1000);\n");
@@ -67,8 +57,7 @@ it("ends a cancelled run although a process that escaped the stop still holds it
 }, 30_000);
 
 it("passes what a process prints to its listener as it comes, and runs without a time limit when given none", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-process-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-process-");
   const chunks: Buffer[] = [];
   const run = await runProcess(process.execPath, ["-e", "console.log('one'); console.error('two')"], root,
     new AbortController().signal, undefined, (chunk) => { chunks.push(chunk); });
@@ -78,8 +67,7 @@ it("passes what a process prints to its listener as it comes, and runs without a
 });
 
 it("reports how a process ended and what it printed", async () => {
-  const root = mkdtempSync(join(tmpdir(), "tesota-process-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-process-");
   const signal = new AbortController().signal;
   expect(await runProcess(process.execPath, ["-e", "console.log('hi'); process.exit(3)"], root, signal, 60_000))
     .toEqual({ ended: "exited", exitCode: 3, output: "hi\n", stdout: "hi\n", stderr: "" });
@@ -92,8 +80,7 @@ const shim = (entry: string): string =>
 
 /** An npm install on disk under a new root: the shim at `shimPath`, naming `reference` beside it, and an empty entry point at `entry`. */
 function npmLayout(shimPath: string, reference: string, entry: string): string {
-  const root = mkdtempSync(join(tmpdir(), "tesota-shim-"));
-  roots.push(root);
+  const root = temporaryFolder("tesota-shim-");
   const cmd = join(root, shimPath);
   mkdirSync(join(cmd, ".."), { recursive: true });
   writeFileSync(cmd, shim(reference));

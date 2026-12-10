@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { verifyCommand } from "../src/verify.js";
 import { commit, git, priceTest, repository, testedProject, useSettleHarness, write } from "./settle-harness.js";
+import { temporaryFolder } from "./temporary-folder.js";
 
 useSettleHarness();
 
@@ -64,7 +64,7 @@ it("writes the Statement to a file with --statement, beside the Markdown receipt
   const { root, base } = bunProject();
   write(root, addition("a * b"));
   commit(root, "the change");
-  const file = join(mkdtempSync(join(tmpdir(), "tesota-statement-")), "statement.json");
+  const file = join(temporaryFolder("tesota-statement-"), "statement.json");
   const { code, out } = await verify(root, "--base", base, "--owner", "octocat", "--statement", file);
   expect(code).toBe(1);
   expect(out).toContain("## Tesota receipt");

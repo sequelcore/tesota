@@ -1,15 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { versionOf } from "../src/version.js";
 import { hangingFilter } from "./hanging-git.js";
+import { removeFolder } from "./temporary-folder.js";
 
 const scratch = mkdtempSync(join(tmpdir(), "tesota-version-"));
-// Windows can retain directory handles briefly after the Git/filter processes exit.
-// Bound cleanup retries; persistent failures still fail the suite.
-afterAll(() => { rmSync(scratch, { recursive: true, force: true, maxRetries: 50, retryDelay: 200 }); });
+afterAll(() => removeFolder(scratch));
 
 function checkout(name: string): { folder: string; head: string } {
   const folder = join(scratch, name);
