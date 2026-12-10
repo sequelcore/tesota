@@ -16,7 +16,10 @@ requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota)
   or exercised again, and neither of its paths is listed as unproved; a
   moved and edited file has only the contracts it changed measured; a moved
   test is `changed`, not `added`, and its old path is no longer flagged as a
-  deleted test, nor a moved contract file's as removed contracts.
+  deleted test, nor a moved contract file's as removed contracts. A test
+  run over the base finds the moved files where the change keeps them, so
+  one that only follows a move is no longer credited with noticing the
+  change.
 
 ## [0.1.0-alpha.14] - 2026-12-10
 

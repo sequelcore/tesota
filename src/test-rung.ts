@@ -560,6 +560,16 @@ async function probeRun(probe: Probe, project: string, signal: AbortSignal, time
   } finally { clearTestReports(project, [report]); }
 }
 
+/** The base worktree at `project` given each moved file (`moves`) where the change keeps it too, as the base holds it. */
+function placeMoves(project: string, moves: Moves): void {
+  for (const [path, { from }] of moves) {
+    const content = bytes(project, from);
+    if (content === undefined) continue;
+    mkdirSync(dirname(join(project, path)), { recursive: true });
+    writeFileSync(join(project, path), content);
+  }
+}
+
 /**
  * Each test file over the base, by what runs it there: the project's
  * own test runner on that file alone, with per-test reporting, when its test
@@ -568,11 +578,14 @@ async function probeRun(probe: Probe, project: string, signal: AbortSignal, time
  * own version of the file, or none; whole, the base as it is, once per
  * folder. Before it credits any file, what ran them runs once more per
  * folder in the same worktree holding the whole change, and must pass
- * (`credited`). Each reason names the command that judged it.
+ * (`credited`). Each reason names the command that judged it. Each run
+ * sees the base with its moved files also where the change keeps them
+ * (`placeMoves`), so a test that only follows a move doesn't fail there.
  */
-async function againstBase(project: string, root: string, tests: readonly string[], changed: readonly string[],
+async function againstBase(project: string, root: string, tests: readonly string[], changed: readonly string[], moves: Moves,
   provenance: ReadonlyMap<string, TestExercise["provenance"]>, projects: readonly ProjectChecks[], signal: AbortSignal,
   ops: OperationSink): Promise<TestExercise[]> {
+  placeMoves(project, moves);
   const found = new Map<string, TestExercise>();
   const reasons = new Map<string, string>();
   const folders = new Map<string, { owning: ProjectChecks; paths: string[] }>();
@@ -598,6 +611,7 @@ async function againstBase(project: string, root: string, tests: readonly string
     const ran = await run();
     await git(project, ["reset", "--quiet", "--hard"]);
     await git(project, ["clean", "-qfdx", "-e", "node_modules"]);
+    placeMoves(project, moves);
     return ran;
   };
   const ended = ({ outcome }: BaseRun): OperationResult => outcome;
@@ -707,7 +721,7 @@ export async function exerciseTests(root: string, base: string, tests: readonly 
   const declarationProblem = await declarationsAtBase(base, projects);
   if (declarationProblem !== undefined) return unknown(declarationProblem);
   try {
-    return await atBase(root, base, (project) => againstBase(project, root, tests, changed, provenance, projects, signal, ops));
+    return await atBase(root, base, (project) => againstBase(project, root, tests, changed, moves, provenance, projects, signal, ops));
   } catch (error) {
     const why = error instanceof Error ? error.message.trim().split("\n").at(-1) ?? "" : String(error);
     return unknown(`the base could not be checked out: ${why}`);

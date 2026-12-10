@@ -224,6 +224,18 @@ it("credits a test added to a project with no tests that fails on the base and p
   expect(exercise).toMatchObject({ path: "math.test.ts", provenance: "added", sensitivity: "fails_then_passes" });
 }, 60_000);
 
+it("runs a test over the base with the modules the change moved where the change keeps them", async () => {
+  const { root, base } = noTests();
+  mkdirSync(join(root, "lib"));
+  execFileSync("git", ["mv", "math.ts", "lib/math.ts"], { cwd: root });
+  writeFileSync(join(root, "sub.test.ts"), "import { expect, test } from \"bun:test\";\nimport { sub } from \"./lib/math\";\n\n" +
+    "test(\"subtracts\", () => { expect(sub(3, 2)).toBe(1); });\n");
+  const moves = new Map([["lib/math.ts", { from: "math.ts", unchanged: false }]]);
+  const [exercise] = await exerciseTests(root, base, ["sub.test.ts"], ["lib/math.ts", "math.ts", "sub.test.ts"], moves, suggestChecks(root),
+    new AbortController().signal);
+  expect(exercise).toMatchObject({ path: "sub.test.ts", provenance: "added", sensitivity: "passes_on_base" });
+}, 60_000);
+
 it("judges a test on the base by the project's runner on that file alone, never by its whole check (#603)", async () => {
   const { root } = noTests();
   const marker = join(root, "checked").replaceAll("\\", "/");
