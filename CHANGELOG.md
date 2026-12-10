@@ -5,6 +5,64 @@ Each release of Tesota, newest first. The format follows
 the first stable release are prereleases. Numbers in parentheses are pull
 requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota).
 
+## [0.1.0-alpha.12] - 2026-12-09
+
+The Claude Code Stop hook sends the agent back only for failures its
+change caused, stops verifying after 29 minutes, and logs each stop.
+
+### Added
+
+- Each Claude Code stop appends a line to `stops.jsonl`, beside the
+  session's state under `tesota/claude-code/` in the Git folder: when it
+  ran, how long it took, how it ended, how many files changed, whether
+  all of them count as other in the receipt, and the times back. Logging
+  never changes what the stop decides. `bun scripts/stop-log.ts
+  [--since <date>] [--until <date>] <log>...`, in a Tesota checkout,
+  prints the count, median and 95th-percentile duration and the count of
+  each outcome. How a stop ends is a proved rule, `stopOutcome` (#902).
+- Claude Code shows that Tesota is verifying, for up to 29 minutes, while
+  the Stop hook runs (#901).
+
+### Changed
+
+- The Stop hook sends the agent back only for a failure the change
+  caused. A command that also fails, or times out, on the base, with no
+  test failing only with the change, lets the agent finish and shows you
+  the receipt. A failing proof or model still sends it back. The rule is
+  `failureSendsBack`, proved (#901).
+- The Stop hook verifies for at most 29 minutes, then lets the agent
+  finish and tells you the change is not verified, instead of being cut
+  off at the hook's 30-minute timeout (#901).
+- A stop reuses the last verification only when it finished and sent
+  nothing back. A failure the change caused, a run stopped at the limit
+  and a run that couldn't verify are verified again at the next stop, so
+  a fix outside the change, such as installing what a check needs, lets
+  the agent finish (#885, #901).
+- After a switch to another branch, or a rebase that leaves the session's
+  base out of `HEAD`'s history, a stop verifies against the commit the
+  branch started from, found from other branches, tags and remote refs.
+  When no ref shows where the branch started, the stop doesn't verify and
+  says why, instead of using the session's first commit (#895, #901).
+- An interrupted stop says it was interrupted, instead of "exited 130"
+  (#902).
+- The session state gains the branch and whether the last verification
+  failed; a state file from 0.1.0-alpha.11 is read as a new session
+  (#901).
+- The roadmap states that Tesota aims to verify any language, and drops
+  focus areas that shipped (#883, #893).
+- Tesota's own pull requests are verified with `tesota verify`, built from
+  the base commit, and every rule is proved with `lsc check
+  --backend=dafny`; the `formal:check` script is removed (#894). The test
+  suite runs at most four workers, so `bun run check` passes while another
+  suite runs on the same machine (#899). The release steps in
+  `docs/development.md` describe the release as it runs (#882).
+
+### Fixed
+
+- Model checking leaves no TLC trace files in the checkout (#896, #901).
+- A stopped run ends even when a process it started and lost track of
+  still holds its output, waiting at most 2 s for that output (#901).
+
 ## [0.1.0-alpha.11] - 2026-12-05
 
 Tesota is now a verification tool for the coding agents you already use,
@@ -500,6 +558,7 @@ The first published prerelease.
   (#492).
 - One folder's snapshots are taken one at a time across processes (#477).
 
+[0.1.0-alpha.12]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.12
 [0.1.0-alpha.11]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.11
 [0.1.0-alpha.10]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.9
