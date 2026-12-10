@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { changeLines } from "./change-lines.js";
-import { type ChangeStatus, type ChangedFile, changedLines } from "./diff-lines.js";
+import { type ChangeStatus, type ChangedFile, changedLines, type Moves } from "./diff-lines.js";
 import { currentContent, type Evidence } from "./evidence.js";
 import { git, gitOutput, gitStopped, pathBlobs } from "./git.js";
 import { checkModel, plannedModels } from "./model-check.js";
@@ -26,9 +26,15 @@ async function gitPaths(root: string, args: readonly string[], signal?: AbortSig
   return (await git(root, [...args, "-z"], undefined, signal))?.split("\0").filter((path) => path !== "");
 }
 
-/** `git diff` from `base`, relative to the project, as this module reads it whatever the user's Git configuration. */
+/**
+ * `git diff` from `base`, relative to the project, as this module reads it whatever the user's Git configuration. A file
+ * moved with at least half its content kept is a rename, at Git's own default threshold, so a move that also rewrites its
+ * imports stays one; the rename limit is Git's default too, set here so that `diff.renames` and `diff.renameLimit` change
+ * nothing. Copies are not followed: a copy is new code at its path, proved there as any new file is. A move into or out of
+ * the project's folder is a deletion and an addition, as `--relative` shows it.
+ */
 function diffFrom(base: string, ...options: string[]): string[] {
-  return ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
+  return ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames=50%", "-l1000",
     "--relative", "--src-prefix=a/", "--dst-prefix=b/", ...options, base];
 }
 
@@ -52,16 +58,27 @@ async function readIfPresent(path: string): Promise<string | undefined> {
 
 const statuses: Readonly<Record<string, ChangeStatus>> = { A: "added", D: "deleted" };
 
-/** A tracked file that differs from the base, with how. */
-type ListedFile = Pick<ChangedFile, "path" | "status">;
+/** A tracked file that differs from the base, with how, and where the base holds it when the change moved it (`from`). */
+type ListedFile = Pick<ChangedFile, "path" | "status"> & { readonly from?: string };
 
-/** Each tracked file that differs from the commit `base`, relative to the project, with its status; nothing when Git cannot tell. */
+/**
+ * Each tracked file that differs from the commit `base`, relative to the project, with its status; nothing when Git cannot
+ * tell. A moved file is listed at its path now, modified, with its path at the base; `-z` writes a rename as its status
+ * with a score, `R<score>`, then both paths.
+ */
 async function listedFromBase(root: string, base: string, signal?: AbortSignal): Promise<ListedFile[] | undefined> {
   const fields = (await git(root, [...diffFrom(base, "--name-status"), "-z"], undefined, signal))?.split("\0");
   if (fields === undefined) return undefined;
   const listed: ListedFile[] = [];
-  for (let k = 0; k + 1 < fields.length; k += 2) {
-    listed.push({ path: fields[k + 1] ?? "", status: statuses[fields[k] ?? ""] ?? "modified" });
+  for (let k = 0; k + 1 < fields.length;) {
+    const status = fields[k] ?? "";
+    if (status.startsWith("R")) {
+      listed.push({ path: fields[k + 2] ?? "", status: "modified", from: fields[k + 1] ?? "" });
+      k += 3;
+    } else {
+      listed.push({ path: fields[k + 1] ?? "", status: statuses[status] ?? "modified" });
+      k += 2;
+    }
   }
   return listed;
 }
@@ -80,7 +97,8 @@ async function diffFromBase(root: string, base: string, listed: readonly ListedF
  * weakening rules need it (`needsContent`) and the comment-only lines a
  * grammar reads in it (`withGrammarComments`), or why the change could not be
  * read. `listed` are the tracked files that differ from `base`. A changed
- * file the base lacks, untracked, counts as added whole.
+ * file the base lacks, untracked, counts as added whole; a moved one is read
+ * at the base where the base holds it.
  */
 async function fileChanges(root: string, base: string, changed: readonly string[], listed: readonly ListedFile[]):
   Promise<FileChange[] | Exclude<ReceiptFacts["weakened"], readonly unknown[]>> {
@@ -96,7 +114,7 @@ async function fileChanges(root: string, base: string, changed: readonly string[
       added: content?.split(/\r?\n/u).map((text, k) => ({ number: k + 1, text })) ?? [] };
   }));
   const read = await Promise.all(diffed.map(async (file): Promise<FileChange> => !needsContent(file) ? file
-    : { ...file, content: await readIfPresent(join(root, file.path)), baseContent: await git(root, ["show", `${base}:./${file.path}`]),
+    : { ...file, content: await readIfPresent(join(root, file.path)), baseContent: await git(root, ["show", `${base}:./${file.moved?.from ?? file.path}`]),
       generated: await generated(file.path) }));
   return (await Promise.all([...read, ...whole].map(withGrammarComments))).sort((a, b) => a.path < b.path ? -1 : 1);
 }
@@ -108,13 +126,25 @@ async function hasAnnotations(root: string, path: string): Promise<boolean> {
 /**
  * The changed TypeScript files with `//@` contracts, and those whose `.dfy`
  * proof changed, wherever LemmaScript keeps it (`proofSources`), since a
- * proof's hand-written lines are part of what it proves.
+ * proof's hand-written lines are part of what it proves. A file moved
+ * unchanged (`moves`) proves as it did at the base, when its `.dfy` moved
+ * unchanged to where LemmaScript now keeps its proof.
  */
-async function contractFiles(root: string, changed: readonly string[], signal: AbortSignal): Promise<string[]> {
-  const sources = new Set(changed.filter((path) => path.endsWith(".ts") && !path.endsWith(".d.ts")));
+async function contractFiles(root: string, changed: readonly string[], moves: Moves, signal: AbortSignal): Promise<string[]> {
+  const unchanged = (path: string): boolean => moves.get(path)?.unchanged === true;
+  const typescript = (path: string): boolean => path.endsWith(".ts") && !path.endsWith(".d.ts");
+  const sources = new Set(changed.filter((path) => typescript(path) && !unchanged(path)));
+  // The sources moved unchanged whose `.dfy` moved unchanged with them.
+  const carried = new Set<string>();
   // A source found already is not asked about again (`proofSources`).
   for (const path of changed.filter((changedPath) => /\.dfy(\.gen)?$/u.test(changedPath))) {
-    for (const source of await proofSources(root, path, signal, sources)) sources.add(source);
+    for (const source of await proofSources(root, path, signal, sources)) {
+      if (!unchanged(path) || !unchanged(source)) sources.add(source);
+      else if (path.endsWith(".dfy")) carried.add(source);
+    }
+  }
+  for (const path of changed.filter((changedPath) => typescript(changedPath) && unchanged(changedPath) && !carried.has(changedPath))) {
+    sources.add(path);
   }
   const files: string[] = [];
   for (const path of [...sources].sort()) if (await hasAnnotations(root, path)) files.push(path);
@@ -127,29 +157,29 @@ async function contractFiles(root: string, changed: readonly string[], signal: A
  * fails runs on the base too (`runCommands`), and a failure the base already
  * had is `preexisting` (`commandVerdict`). When every command passes, each
  * changed or added test runs over the base, which shows whether it
- * exercises the change.
+ * exercises the change; a test moved unchanged (`moves`) is neither.
  */
-async function testRung(root: string, base: string, changed: readonly string[], signal: AbortSignal, ops: OperationSink,
+async function testRung(root: string, base: string, changed: readonly string[], moves: Moves, signal: AbortSignal, ops: OperationSink,
   selected: readonly ProjectChecks[], sourceDeadline: () => number): Promise<Pick<ReceiptFacts, "tests" | "exercises">> {
   const projects = owningProjects(selected, changed);
   const tests = (await runCommands(root, projects, changed, signal, ops, base)).map((run) => ({ ...run,
     verdict: commandVerdict(run.evidence.outcome, run.origin?.cause === "preexisting") }));
   const passed = tests.every(({ evidence }) => evidence.outcome === "passed");
   // A snapshot or a fixture counts as a test for weakened evidence, but is not one a runner can run alone.
-  const runnable = changed.filter((path) => isTestPath(path) && isSourcePath(path));
+  const runnable = changed.filter((path) => isTestPath(path) && isSourcePath(path) && moves.get(path)?.unchanged !== true);
   const present = (await Promise.all(runnable.map(async (path) => await readIfPresent(join(root, path)) === undefined ? [] : [path]))).flat();
-  const exercises = passed ? await exerciseTests(root, base, present, changed, projects, signal, ops) : [];
+  const exercises = passed ? await exerciseTests(root, base, present, changed, moves, projects, signal, ops) : [];
   if (!passed || exercises.length === 0) return { tests, exercises };
-  const source = await exerciseSourcePaths(root, base, present, changed, selected, signal, ops, sourceDeadline());
+  const source = await exerciseSourcePaths(root, base, present, changed, moves, selected, signal, ops, sourceDeadline());
   return { tests, exercises: exercises.map((exercise) => ({ ...exercise, ...source.get(exercise.path) })) };
 }
 
-/** The files that proved, as changed and at the base, whose contracts and covered lines the receipt measures. */
-async function provedSources(root: string, base: string, proofs: ReceiptFacts["proofs"]): Promise<ProvedSource[]> {
+/** The files that proved, as changed and at the base, where a moved one was (`moves`), whose contracts and covered lines the receipt measures. */
+async function provedSources(root: string, base: string, proofs: ReceiptFacts["proofs"], moves: Moves): Promise<ProvedSource[]> {
   return Promise.all(proofs.filter(({ verdict }) => verdict === "passed").map(async ({ path, evidence }) => ({ path,
     checked: evidence.files, source: await readIfPresent(join(root, path)) ?? "",
     ...evidence.proofInfo === undefined ? {} : { proofInfo: evidence.proofInfo },
-    baseSource: await git(root, ["show", `${base}:./${path}`]) })));
+    baseSource: await git(root, ["show", `${base}:./${moves.get(path)?.from ?? path}`]) })));
 }
 
 type ProvedSource = { readonly path: string; readonly checked: readonly string[]; readonly source: string;
@@ -181,13 +211,13 @@ function onlyComments(change: FileChange | undefined): boolean {
 
 /**
  * The changed files no proof or model check accounts for (`covered`), other than
- * test files and files whose change holds no code (`onlyComments`), and whether no file's
- * change held any.
+ * test files, files whose change holds no code (`onlyComments`) and the paths of moves that hold
+ * none (`moved`); and whether no file's change held any.
  */
-function unprovedFiles(changes: Awaited<ReturnType<typeof fileChanges>>, changed: readonly string[],
+function unprovedFiles(changes: Awaited<ReturnType<typeof fileChanges>>, changed: readonly string[], moved: ReadonlySet<string>,
   covered: ReadonlySet<string>): Pick<ReceiptFacts, "unverified" | "commentsOnly"> {
   const read = typeof changes === "string" ? [] : changes;
-  const unverified = changed.filter((path) => !covered.has(path) && !isTestPath(path) &&
+  const unverified = changed.filter((path) => !covered.has(path) && !isTestPath(path) && !moved.has(path) &&
     !onlyComments(read.find((file) => file.path === path)));
   return read.length > 0 && read.every(onlyComments) ? { unverified, commentsOnly: true } : { unverified };
 }
@@ -198,12 +228,13 @@ interface Change {
   readonly base: string;
   readonly changed: readonly string[];
   readonly changes: Awaited<ReturnType<typeof fileChanges>>;
+  readonly moves: Moves;
   readonly weakened: ReceiptFacts["weakened"];
 }
 
 /**
- * The paths that differ from `base`: those present, untracked included, and with them the deleted, from one listing
- * of the tracked ones (`listed`). Nothing when Git cannot tell.
+ * The paths that differ from `base`: those present, untracked included, and with them the deleted and the paths moved
+ * files left, from one listing of the tracked ones (`listed`). Nothing when Git cannot tell.
  */
 export async function pathsFromBase(root: string, base: string, signal?: AbortSignal):
   Promise<{ present: string[]; all: string[]; listed: ListedFile[] } | undefined> {
@@ -211,8 +242,9 @@ export async function pathsFromBase(root: string, base: string, signal?: AbortSi
   const untracked = await gitPaths(root, ["ls-files", "--others", "--exclude-standard"], signal);
   if (listed === undefined || untracked === undefined) return undefined;
   const present = listed.filter(({ status }) => status !== "deleted").map(({ path }) => path);
+  const left = listed.flatMap(({ from }) => from === undefined ? [] : [from]);
   return { present: [...new Set([...present, ...untracked])].sort(),
-    all: [...new Set([...listed.map(({ path }) => path), ...untracked])].sort(), listed };
+    all: [...new Set([...listed.map(({ path }) => path), ...left, ...untracked])].sort(), listed };
 }
 
 /** How long a stopped verification's inventory may read Git before the receipt says it ran past its limit. */
@@ -250,7 +282,11 @@ async function changedFiles(root: string, base: string, signal: AbortSignal): Pr
   const changes = await fileChanges(root, base, paths.present, paths.listed);
   const weakened = typeof changes === "string" ? changes : await weakenedEvidence(changes, signal);
   const unchanged = paths.all.length === 0 && Array.isArray(weakened) && weakened.length === 0;
-  return unchanged ? "unchanged" : { root, base, changed: paths.all, changes, weakened };
+  // A diff that could not be read shows no move unchanged.
+  const moves: Moves = new Map(typeof changes === "string"
+    ? paths.listed.flatMap(({ path, from }) => from === undefined ? [] : [[path, { from, unchanged: false }] as const])
+    : changes.flatMap(({ path, moved }) => moved === undefined ? [] : [[path, moved] as const]));
+  return unchanged ? "unchanged" : { root, base, changed: paths.all, changes, moves, weakened };
 }
 
 /** A receipt retains declaration identity, never the local absolute authorization root. */
@@ -316,7 +352,11 @@ async function recordedEvidence(change: Change, proofs: ReceiptFacts["proofs"], 
   const covered = new Set([...proofFiles(settledProofs.filter(({ verdict }) => verdict === "passed")),
     ...settledModels.models.flatMap(({ path, header }) => modelOwnFiles(path, header))]);
   const left = await leftIn(change, settledProofs);
-  const unproved = unprovedFiles(change.changes, change.changed, covered);
+  // Where a moved file was, and where it is when it moved unchanged, unless a proof checked it there.
+  const attempted = new Set(settledProofs.flatMap(({ evidence }) => evidence.files));
+  const moved = new Set([...change.moves].flatMap(([path, { from, unchanged }]) => unchanged ? [path, from] : [from])
+    .filter((path) => !attempted.has(path)));
+  const unproved = unprovedFiles(change.changes, change.changed, moved, covered);
   return {
     specificationEvidence: { weakened: change.weakened, contracts: measured.strength.filter(({ path }) => sources.some((source) => source.path === path)) },
     ...unproved.commentsOnly === undefined ? {} : { commentsOnly: unproved.commentsOnly },
@@ -373,7 +413,7 @@ export async function settleDiff({ cwd, base, checks: projects, signal = new Abo
 /** Every rung for the change, and its receipt. */
 async function settledChange(change: Change, run: Pick<Receipt, "base" | "startedAt" | "tesotaVersion">,
   projects: readonly ProjectChecks[], selectedChecks: readonly SelectedChecks[], operations: Operations, signal: AbortSignal): Promise<Receipt> {
-  const files = await contractFiles(change.root, change.changed, signal);
+  const files = await contractFiles(change.root, change.changed, change.moves, signal);
   stopIf(signal);
   // What LemmaScript launches for a file: `lsc regen`, then `lsc check` (`proveFile`).
   const spec = (path: string): OperationSpec => ({ method: "proof", target: `lsc regen && lsc check --backend=dafny ${path}` });
@@ -385,10 +425,10 @@ async function settledChange(change: Change, run: Pick<Receipt, "base" | "starte
     proofs.push({ path, evidence, verdict: gateVerdict(evidence.outcome) });
   }
   let deadline: number | undefined;
-  const rung = await testRung(change.root, change.base, change.changed, signal, operations,
+  const rung = await testRung(change.root, change.base, change.changed, change.moves, signal, operations,
     projects, () => deadline ??= performance.now() + 120_000);
   stopIf(signal);
-  const sources = await provedSources(change.root, change.base, proofs);
+  const sources = await provedSources(change.root, change.base, proofs, change.moves);
   // No model is called: contracts are measured by mutation alone.
   const strength = await contractStrength(sources, signal, operations);
   stopIf(signal);

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, relative } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
 import { type Evidence, contentHash } from "./evidence.js";
+import type { Moves } from "./diff-lines.js";
 import { git as gitRead } from "./git.js";
 import { type CheckCommand, type ProjectChecks, findProjects, inFolder, nearestWorkspaceRoot, owningProjects, packageRunner, packageTest, suggestChecks } from "./projects.js";
 import { parseJson } from "./json.js";
@@ -559,6 +560,16 @@ async function probeRun(probe: Probe, project: string, signal: AbortSignal, time
   } finally { clearTestReports(project, [report]); }
 }
 
+/** The base worktree at `project` given each moved file (`moves`) where the change keeps it too, as the base holds it. */
+function placeMoves(project: string, moves: Moves): void {
+  for (const [path, { from }] of moves) {
+    const content = bytes(project, from);
+    if (content === undefined) continue;
+    mkdirSync(dirname(join(project, path)), { recursive: true });
+    writeFileSync(join(project, path), content);
+  }
+}
+
 /**
  * Each test file over the base, by what runs it there: the project's
  * own test runner on that file alone, with per-test reporting, when its test
@@ -567,11 +578,14 @@ async function probeRun(probe: Probe, project: string, signal: AbortSignal, time
  * own version of the file, or none; whole, the base as it is, once per
  * folder. Before it credits any file, what ran them runs once more per
  * folder in the same worktree holding the whole change, and must pass
- * (`credited`). Each reason names the command that judged it.
+ * (`credited`). Each reason names the command that judged it. Each run
+ * sees the base with its moved files also where the change keeps them
+ * (`placeMoves`), so a test that only follows a move doesn't fail there.
  */
-async function againstBase(project: string, root: string, tests: readonly string[], changed: readonly string[],
+async function againstBase(project: string, root: string, tests: readonly string[], changed: readonly string[], moves: Moves,
   provenance: ReadonlyMap<string, TestExercise["provenance"]>, projects: readonly ProjectChecks[], signal: AbortSignal,
   ops: OperationSink): Promise<TestExercise[]> {
+  placeMoves(project, moves);
   const found = new Map<string, TestExercise>();
   const reasons = new Map<string, string>();
   const folders = new Map<string, { owning: ProjectChecks; paths: string[] }>();
@@ -597,6 +611,7 @@ async function againstBase(project: string, root: string, tests: readonly string
     const ran = await run();
     await git(project, ["reset", "--quiet", "--hard"]);
     await git(project, ["clean", "-qfdx", "-e", "node_modules"]);
+    placeMoves(project, moves);
     return ran;
   };
   const ended = ({ outcome }: BaseRun): OperationResult => outcome;
@@ -691,12 +706,14 @@ async function baseConfigurationProblem(root: string, base: string, changed: rea
  * fails there, to tell a test that fails because the change is missing from
  * a base that fails anyway. The base runs with the checkout's dependencies,
  * so when the change touches what decides them, no run there is faithful
- * and none gives a verdict.
+ * and none gives a verdict. A moved test (`moves`) changed the one the base
+ * holds where it was.
  */
-export async function exerciseTests(root: string, base: string, tests: readonly string[], changed: readonly string[],
+export async function exerciseTests(root: string, base: string, tests: readonly string[], changed: readonly string[], moves: Moves,
   projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations): Promise<TestExercise[]> {
   if (tests.length === 0) return [];
-  const provenance = new Map(await Promise.all(tests.map(async (path) => [path, await atCommit(root, base, path) ? "changed" : "added"] as const)));
+  const provenance = new Map(await Promise.all(tests.map(async (path) =>
+    [path, await atCommit(root, base, moves.get(path)?.from ?? path) ? "changed" : "added"] as const)));
   const unknown = (reason: string): TestExercise[] =>
     tests.map((path) => ({ path, provenance: provenance.get(path) ?? "added", sensitivity: "unknown", reason }));
   const configurationProblem = await baseConfigurationProblem(root, base, changed, projects, signal);
@@ -704,7 +721,7 @@ export async function exerciseTests(root: string, base: string, tests: readonly 
   const declarationProblem = await declarationsAtBase(base, projects);
   if (declarationProblem !== undefined) return unknown(declarationProblem);
   try {
-    return await atBase(root, base, (project) => againstBase(project, root, tests, changed, provenance, projects, signal, ops));
+    return await atBase(root, base, (project) => againstBase(project, root, tests, changed, moves, provenance, projects, signal, ops));
   } catch (error) {
     const why = error instanceof Error ? error.message.trim().split("\n").at(-1) ?? "" : String(error);
     return unknown(`the base could not be checked out: ${why}`);
@@ -763,25 +780,36 @@ async function sourceLocalInputs(root: string, project: string, signal: AbortSig
   }
 }
 
-/** Only a confirmed absent entry is removed; an unreadable blob must never masquerade as an added source. */
-async function restoreSource(project: string, base: string, source: string, signal: AbortSignal): Promise<void> {
-  const entry = await sourceGit(project, ["ls-tree", "-z", base, "--", `:(literal)${source}`], signal);
+/**
+ * `source` given the base's content of `from`, where the base held it. Only a confirmed absent entry is removed; an
+ * unreadable blob must never masquerade as an added source.
+ */
+async function restoreSource(project: string, base: string, source: string, from: string, signal: AbortSignal): Promise<void> {
+  const entry = await sourceGit(project, ["ls-tree", "-z", base, "--", `:(literal)${from}`], signal);
   if (entry === "") { rmSync(join(project, source), { force: true }); return; }
-  if (!/^100(?:644|755) blob [a-f\d]+\t/u.test(entry)) throw new Error(`the base source ${source} is not a regular file`);
-  const before = await sourceGit(project, ["show", `${base}:./${source}`], signal);
+  if (!/^100(?:644|755) blob [a-f\d]+\t/u.test(entry)) throw new Error(`the base source ${from} is not a regular file`);
+  const before = await sourceGit(project, ["show", `${base}:./${from}`], signal);
   writeFileSync(join(project, source), before);
 }
 
-/**
- * Counterfactual per-source sensitivity. Every probe starts with the full candidate and reverts exactly one source.
- * The shared deadline includes setup and controls; process cleanup is awaited even after its measurement budget expires.
- */
-export async function exerciseSourcePaths(root: string, base: string, tests: readonly string[], changed: readonly string[],
-  projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations,
-  deadline: number = performance.now() + 120_000): Promise<ReadonlyMap<string, SourceExercise>> {
+/** The changed source files other than tests, leaving out the paths moved files left and the files moved unchanged. */
+async function revertibleSources(changed: readonly string[], moves: Moves): Promise<string[]> {
   // runShell also serves model checks before the first frame; keep parser-backed classification at settlement.
   const { isSourcePath, isTestPath } = await import("./verification-changes.js");
-  const sources = changed.filter((path) => isSourcePath(path) && !isTestPath(path)).sort();
+  const left = new Set([...moves.values()].map(({ from }) => from));
+  return changed.filter((path) => isSourcePath(path) && !isTestPath(path) && !left.has(path) && moves.get(path)?.unchanged !== true).sort();
+}
+
+/**
+ * Counterfactual per-source sensitivity. Every probe starts with the full candidate and reverts exactly one source
+ * (`revertibleSources`): a moved one (`moves`) to the base's content where it was. The shared deadline includes setup
+ * and controls; process cleanup is awaited even after its measurement budget expires.
+ */
+export async function exerciseSourcePaths(root: string, base: string, tests: readonly string[], changed: readonly string[], moves: Moves,
+  projects: readonly ProjectChecks[], signal: AbortSignal, ops: OperationSink = noOperations,
+  deadline: number = performance.now() + 120_000): Promise<ReadonlyMap<string, SourceExercise>> {
+  const sources = await revertibleSources(changed, moves);
+  const atBasePath = (path: string): string => moves.get(path)?.from ?? path;
   const found = new Map<string, SourceExercise>(tests.map((path) => [path, { sources: [], sourceGaps: [] }]));
   if (sources.length === 0 || tests.length === 0) return found;
   const unknown = (reason: string): ReadonlyMap<string, SourceExercise> => new Map(tests.map((path) => [path,
@@ -817,7 +845,7 @@ export async function exerciseSourcePaths(root: string, base: string, tests: rea
             continue;
           }
           await sourceCandidate(project, root, changed, bounded);
-          await restoreSource(project, base, source, bounded);
+          await restoreSource(project, base, source, atBasePath(source), bounded);
           const reverted = await ops.run({ method: "source_exercise", target: source },
             () => probeRun(probe, project, bounded), (ran) => ran.outcome);
           for (const path of paths) {

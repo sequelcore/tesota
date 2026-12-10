@@ -5,6 +5,22 @@ Each release of Tesota, newest first. The format follows
 the first stable release are prereleases. Numbers in parentheses are pull
 requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota).
 
+## [Unreleased]
+
+### Fixed
+
+- `tesota verify` follows moved files. A file moved with at least half its
+  content kept, as Git's rename detection finds it, is compared with the
+  base where it was, instead of counting as deleted and added. A file moved
+  unchanged, with its proof alongside, is no longer proved, mutation-tested
+  or exercised again, and neither of its paths is listed as unproved; a
+  moved and edited file has only the contracts it changed measured; a moved
+  test is `changed`, not `added`, and its old path is no longer flagged as a
+  deleted test, nor a moved contract file's as removed contracts. A test
+  run over the base finds the moved files where the change keeps them, so
+  one that only follows a move is no longer credited with noticing the
+  change.
+
 ## [0.1.0-alpha.14] - 2026-12-10
 
 The Claude Code Stop hook sends the agent back only for failures its

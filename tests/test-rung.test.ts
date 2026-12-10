@@ -65,9 +65,25 @@ it("records only the changed source path each assertion notices (#669)", async (
   writeFileSync(join(root, "math.test.ts"), addTest);
   writeFileSync(join(root, "other.ts"), "export const unused = 1;\n");
   const changed = ["math.ts", "math.test.ts", "other.ts"];
-  const measured = await exerciseSourcePaths(root, base, ["math.test.ts"], changed, suggestChecks(root), new AbortController().signal);
+  const measured = await exerciseSourcePaths(root, base, ["math.test.ts"], changed, new Map(), suggestChecks(root), new AbortController().signal);
   expect(measured.get("math.test.ts")?.sources).toEqual(["math.ts"]);
   expect(readFileSync(join(root, "math.ts"), "utf8")).toContain("a + b");
+});
+
+it("reverts a moved source to the base's content where it was, and not the path it left", async () => {
+  const { root } = noTests();
+  writeFileSync(join(root, "math.ts"), "export const add = (a: number, b: number): number => a - b;\n");
+  execFileSync("git", ["add", "math.ts"], { cwd: root });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "wrong addition"], { cwd: root });
+  const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+  mkdirSync(join(root, "lib"));
+  execFileSync("git", ["mv", "math.ts", "lib/math.ts"], { cwd: root });
+  writeFileSync(join(root, "lib", "math.ts"), "export const add = (a: number, b: number): number => a + b;\n");
+  writeFileSync(join(root, "lib", "math.test.ts"), addTest);
+  const moves = new Map([["lib/math.ts", { from: "math.ts", unchanged: false }]]);
+  const measured = await exerciseSourcePaths(root, base, ["lib/math.test.ts"], ["lib/math.test.ts", "lib/math.ts", "math.ts"], moves,
+    suggestChecks(root), new AbortController().signal);
+  expect(measured.get("lib/math.test.ts")).toMatchObject({ sources: ["lib/math.ts"], sourceGaps: [] });
 });
 
 it("does not treat an unreadable oversized base source as an absent file (#669)", async () => {
@@ -79,7 +95,7 @@ it("does not treat an unreadable oversized base source as an absent file (#669)"
   const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   writeFileSync(join(root, "large.ts"), baseSource.replace("value = 0", "value = 1"));
   writeFileSync(join(root, "large.test.ts"), "import {test,expect} from 'bun:test'; import {existsSync} from 'node:fs'; test('exists',()=>expect(existsSync('large.ts')).toBe(true));\n");
-  const result = await exerciseSourcePaths(root, base, ["large.test.ts"], ["large.ts", "large.test.ts"], suggestChecks(root), new AbortController().signal);
+  const result = await exerciseSourcePaths(root, base, ["large.test.ts"], ["large.ts", "large.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(result.get("large.test.ts")?.sources).toEqual([]);
   expect(result.get("large.test.ts")?.sourceGaps).toEqual([{ path: "large.ts", reason: expect.any(String) }]);
 });
@@ -94,7 +110,7 @@ it("does not credit source sensitivity after omitting an ignored local input (#6
   writeFileSync(join(root, ".env"), "LOCAL=1\n");
   writeFileSync(join(root, "a.ts"), "export const a = 1;\n");
   writeFileSync(join(root, "a.test.ts"), "import {test,expect} from 'bun:test'; import {existsSync} from 'node:fs'; import {a} from './a'; test('either',()=>expect(a===1||existsSync('.env')).toBe(true));\n");
-  const result = await exerciseSourcePaths(root, base, ["a.test.ts"], ["a.ts", "a.test.ts"], suggestChecks(root), new AbortController().signal);
+  const result = await exerciseSourcePaths(root, base, ["a.test.ts"], ["a.ts", "a.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(result.get("a.test.ts")?.sources).toEqual([]);
   expect(result.get("a.test.ts")?.sourceGaps).toEqual([{ path: "a.ts", reason: expect.stringContaining("ignored local inputs") }]);
 });
@@ -109,14 +125,14 @@ it("does not credit a source reversion that breaks setup before an assertion (#6
   const base = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   writeFileSync(join(root, "state.ts"), "export const state = { ready: true };\n");
   writeFileSync(join(root, "state.test.ts"), 'import { beforeEach, expect, test } from "vitest";\nimport { state } from "./state";\nbeforeEach(() => { if (!state.ready) throw new Error("not ready"); });\ntest("unrelated arithmetic", () => expect(1 + 1).toBe(2));\n');
-  const measured = await exerciseSourcePaths(root, base, ["state.test.ts"], ["state.ts", "state.test.ts"], suggestChecks(root), new AbortController().signal);
+  const measured = await exerciseSourcePaths(root, base, ["state.test.ts"], ["state.ts", "state.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(measured.get("state.test.ts")?.sources).toEqual([]);
   expect(measured.get("state.test.ts")?.sourceGaps).toEqual([expect.objectContaining({ path: "state.ts" })]);
 });
 
 it("leaves every source uncredited when the shared source budget is exhausted (#669)", async () => {
   const { root, base } = noTests();
-  const measured = await exerciseSourcePaths(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], suggestChecks(root),
+  const measured = await exerciseSourcePaths(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], new Map(), suggestChecks(root),
     new AbortController().signal, undefined, performance.now() - 1);
   expect(measured.get("math.test.ts")).toMatchObject({ sources: [], sourceGaps: [{ path: "math.ts", reason: expect.stringContaining("budget") }] });
 });
@@ -203,9 +219,21 @@ it("attributes a plain Vitest script's unchanged failure and removes private rep
 it("credits a test added to a project with no tests that fails on the base and passes with the change", async () => {
   const { root, base } = noTests();
   writeFileSync(join(root, "math.test.ts"), addTest);
-  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], suggestChecks(root),
+  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], new Map(), suggestChecks(root),
     new AbortController().signal);
   expect(exercise).toMatchObject({ path: "math.test.ts", provenance: "added", sensitivity: "fails_then_passes" });
+}, 60_000);
+
+it("runs a test over the base with the modules the change moved where the change keeps them", async () => {
+  const { root, base } = noTests();
+  mkdirSync(join(root, "lib"));
+  execFileSync("git", ["mv", "math.ts", "lib/math.ts"], { cwd: root });
+  writeFileSync(join(root, "sub.test.ts"), "import { expect, test } from \"bun:test\";\nimport { sub } from \"./lib/math\";\n\n" +
+    "test(\"subtracts\", () => { expect(sub(3, 2)).toBe(1); });\n");
+  const moves = new Map([["lib/math.ts", { from: "math.ts", unchanged: false }]]);
+  const [exercise] = await exerciseTests(root, base, ["sub.test.ts"], ["lib/math.ts", "math.ts", "sub.test.ts"], moves, suggestChecks(root),
+    new AbortController().signal);
+  expect(exercise).toMatchObject({ path: "sub.test.ts", provenance: "added", sensitivity: "passes_on_base" });
 }, 60_000);
 
 it("judges a test on the base by the project's runner on that file alone, never by its whole check (#603)", async () => {
@@ -219,7 +247,7 @@ it("judges a test on the base by the project's runner on that file alone, never 
   git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "check script");
   const base = git("rev-parse", "HEAD").trim();
   writeFileSync(join(root, "math.test.ts"), addTest);
-  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], suggestChecks(root),
+  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], new Map(), suggestChecks(root),
     new AbortController().signal);
   expect(exercise).toMatchObject({ sensitivity: "fails_then_passes" });
   expect(exercise?.reason).toMatch(/by `\w+ run test (-- )?--pass-with-no-tests .* 'math\.test\.ts'`$/u);
@@ -251,7 +279,7 @@ it.each([
   writeFileSync(join(root, "packages/web/math.ts"), "export const add = (a: number, b: number) => a + b;\n");
   writeFileSync(join(root, "packages/web/math.test.ts"), addTest);
   const [exercise] = await exerciseTests(root, base, ["packages/web/math.test.ts"],
-    ["packages/web/math.ts", "packages/web/math.test.ts"], suggestChecks(root), new AbortController().signal);
+    ["packages/web/math.ts", "packages/web/math.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(exercise, exercise?.reason).toMatchObject({ provenance: "changed", sensitivity: "fails_then_passes" });
   expect(exercise?.reason).toMatch(/by `cd packages\/web && bun run test .* 'math\.test\.ts'`$/u);
 }, 60_000);
@@ -278,7 +306,7 @@ it.each([
   const changed = [`${member}/math.ts`, path];
   // The gate passes only the changed files' owning checks, not every discovered project.
   const selected = owningProjects(suggestChecks(root), changed);
-  const [exercise] = await exerciseTests(root, base, [path], changed, selected, new AbortController().signal);
+  const [exercise] = await exerciseTests(root, base, [path], changed, new Map(), selected, new AbortController().signal);
   if (hasTest) {
     expect(exercise, exercise?.reason).toMatchObject({ sensitivity: "fails_then_passes" });
     expect(exercise?.reason).toContain(`${workspace === "" ? "" : `cd ${workspace} && `}bun run test --run`);
@@ -305,7 +333,7 @@ it.each(["", "packages"])("names the wrapped member fallback under workspace roo
   writeFileSync(join(root, "packages/web/math.ts"), "export const add = (a: number, b: number) => a + b;\n");
   writeFileSync(join(root, "packages/web/math.test.ts"), addTest);
   const [exercise] = await exerciseTests(root, base, ["packages/web/math.test.ts"],
-    ["packages/web/math.ts", "packages/web/math.test.ts"], suggestChecks(root), new AbortController().signal);
+    ["packages/web/math.ts", "packages/web/math.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(exercise).toMatchObject({ sensitivity: "fails_then_passes" });
   expect(exercise?.reason).toContain("test script `bun test && echo wrapped` cannot be probed per file");
   expect(exercise?.reason).toMatch(/by the whole check, `cd packages\/web && bun run (check|test)`/u);
@@ -314,7 +342,7 @@ it.each(["", "packages"])("names the wrapped member fallback under workspace roo
 it("does not credit a test added to a project with no tests when the test itself cannot run", async () => {
   const { root, base } = noTests();
   writeFileSync(join(root, "math.test.ts"), `${addTest}test("broken", () => {\n`);
-  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], suggestChecks(root),
+  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], new Map(), suggestChecks(root),
     new AbortController().signal);
   expect(exercise).toMatchObject({ path: "math.test.ts", sensitivity: "unknown" });
 }, 60_000);
@@ -332,7 +360,7 @@ async function judged(path: string, test: string, others: Record<string, string>
   const base = git("rev-parse", "HEAD").trim();
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), test);
-  const [exercise] = await exerciseTests(root, base, [path], ["math.ts", path], suggestChecks(root), new AbortController().signal);
+  const [exercise] = await exerciseTests(root, base, [path], ["math.ts", path], new Map(), suggestChecks(root), new AbortController().signal);
   return exercise;
 }
 
@@ -371,7 +399,7 @@ it.each([["the runner on it alone", "bun test"], ["the whole check", "bun test &
     writeFileSync(join(root, "vendor", "helper.cjs"), "module.exports = () => 1;\n");
     writeFileSync(join(root, "helper.test.ts"), 'import { expect, test } from "bun:test";\nimport helper from "./vendor/helper.cjs";\n\n' +
       'test("helps", () => expect(helper()).toBe(1));\n');
-    const [exercise] = await exerciseTests(root, base, ["helper.test.ts"], ["helper.test.ts"], suggestChecks(root), new AbortController().signal);
+    const [exercise] = await exerciseTests(root, base, ["helper.test.ts"], ["helper.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
     expect(exercise).toMatchObject({ sensitivity: "unknown",
       reason: expect.stringMatching(/but with the change in the same worktree, without the checkout's ignored files, .* failed$/u) });
   }, 60_000);
@@ -388,7 +416,7 @@ it("still credits a test of a real change beside one that needs an ignored file 
   writeFileSync(join(root, "helper.test.ts"), 'import { expect, test } from "bun:test";\nimport helper from "./vendor/helper.cjs";\n\n' +
     'test("helps", () => expect(helper()).toBe(1));\n');
   writeFileSync(join(root, "math.test.ts"), addTest);
-  const exercises = await exerciseTests(root, base, ["helper.test.ts", "math.test.ts"], ["math.ts", "helper.test.ts", "math.test.ts"],
+  const exercises = await exerciseTests(root, base, ["helper.test.ts", "math.test.ts"], ["math.ts", "helper.test.ts", "math.test.ts"], new Map(),
     suggestChecks(root), new AbortController().signal);
   expect(exercises.map((each) => each.sensitivity)).toEqual(["unknown", "fails_then_passes"]);
 }, 60_000);
@@ -407,7 +435,7 @@ it.each(["bun test", "vitest run"])("says which other files %s ran when judging 
   const base = git("rev-parse", "HEAD").trim();
   mkdirSync(join(root, "tests"));
   writeFileSync(join(root, "tests", "x.test.ts"), `import { expect, test } from ${from};\ntest("x", () => expect(1).toBe(1));\n`);
-  const [exercise] = await exerciseTests(root, base, ["tests/x.test.ts"], ["tests/x.test.ts"], suggestChecks(root), new AbortController().signal);
+  const [exercise] = await exerciseTests(root, base, ["tests/x.test.ts"], ["tests/x.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(exercise).toMatchObject({ sensitivity: "unknown", reason: expect.stringMatching(/, which also ran tests from extra\/tests\/x\.test\.ts$/u) });
 }, 60_000);
 
@@ -418,7 +446,7 @@ it("gives Jest each test file as an exact path, which keeps the project's own se
   git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-am", "jest");
   const base = git("rev-parse", "HEAD").trim();
   writeFileSync(join(root, "math.test.ts"), addTest);
-  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.test.ts"], suggestChecks(root), new AbortController().signal);
+  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(exercise?.reason).toMatch(/by `\w+ run test (-- )?--passWithNoTests --runInBand --runTestsByPath .* 'math\.test\.ts'`$/u);
 }, 60_000);
 
@@ -436,7 +464,7 @@ it("credits a changed test from the runner's report when a composite check fails
   const base = git("rev-parse", "HEAD").trim();
   writeFileSync(join(root, "math.ts"), "export const add = (a: number, b: number) => a + b;\nexport const other = true;\n");
   writeFileSync(join(root, "math.test.ts"), addTest);
-  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], suggestChecks(root),
+  const [exercise] = await exerciseTests(root, base, ["math.test.ts"], ["math.ts", "math.test.ts"], new Map(), suggestChecks(root),
     new AbortController().signal);
   expect(exercise).toMatchObject({ path: "math.test.ts", provenance: "changed", sensitivity: "fails_then_passes" });
 }, 60_000);
@@ -455,7 +483,7 @@ it.each(["bun test", "vitest run"])("credits %s tests in an empty project and ru
       `\nimport { appendFileSync } from "node:fs";\nif (typeof add === "function") appendFileSync(${JSON.stringify(join(root, "runs"))}, "x");\n`);
   }
   const exercises = await exerciseTests(root, base, ["first.test.ts", "second.test.ts"],
-    ["math.ts", "first.test.ts", "second.test.ts"], suggestChecks(root), new AbortController().signal);
+    ["math.ts", "first.test.ts", "second.test.ts"], new Map(), suggestChecks(root), new AbortController().signal);
   expect(exercises.map((each) => each.sensitivity)).toEqual(["fails_then_passes", "fails_then_passes"]);
   // Only the change has `add`, in the base's worktree, so each file counts once per run with the change.
   expect(readFileSync(join(root, "runs"), "utf8")).toBe("xx");

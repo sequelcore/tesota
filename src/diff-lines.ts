@@ -19,10 +19,21 @@ export interface RemovedLine extends DiffLine {
   readonly base: number;
 }
 
+/** Where the base holds a file the change moved, and whether the move left its content as it was. */
+export interface Move {
+  readonly from: string;
+  readonly unchanged: boolean;
+}
+
+/** Each file the change moved (`Move`), by its path now. */
+export type Moves = ReadonlyMap<string, Move>;
+
 /** What a change did to one file, as its diff shows it. */
 export interface ChangedFile {
   readonly path: string;
   readonly status: ChangeStatus;
+  /** Present when the change moved the file here from another path. */
+  readonly moved?: Move;
   /** The lines the change added, without the diff's marker. */
   readonly added: readonly DiffLine[];
   /** The lines the change removed, without the diff's marker. */
@@ -52,14 +63,21 @@ function walk(lines: readonly string[], visit: (line: string, next: number, befo
   }
 }
 
-function readFile(path: string, status: ChangeStatus, lines: readonly string[]): ChangedFile {
+/**
+ * One file's change from its section of the diff, `lines`, which is undefined
+ * when the diff has none for it. A moved file is unchanged when its section
+ * shows neither a hunk nor a binary difference.
+ */
+function readFile(path: string, status: ChangeStatus, from: string | undefined, lines: readonly string[] | undefined): ChangedFile {
   const added: DiffLine[] = [];
   const removed: RemovedLine[] = [];
-  walk(lines, (line, next, before) => {
+  walk(lines ?? [], (line, next, before) => {
     if (line.startsWith("+")) added.push({ number: next, text: line.slice(1) });
     else if (line.startsWith("-")) removed.push({ number: next, base: before, text: line.slice(1) });
   });
-  return { path, status, added, removed };
+  if (from === undefined) return { path, status, added, removed };
+  const unchanged = lines !== undefined && !lines.some((line) => hunkHeader.test(line) || line.startsWith("Binary files "));
+  return { path, status, moved: { from, unchanged }, added, removed };
 }
 
 function sections(diff: string): Map<string, string[]> {
@@ -74,11 +92,13 @@ function sections(diff: string): Map<string, string[]> {
 
 /**
  * Each change's lines, read from `diff`, written with Git's `a/` and `b/`
- * prefixes. A file whose section cannot be found or shows no lines, such as
- * a binary file or a path Git quoted, has none.
+ * prefixes; a file moved from `from` is read from its section as a rename. A
+ * file whose section cannot be found or shows no lines, such as a binary file
+ * or a path Git quoted, has none, and a moved one whose section cannot be
+ * found counts as changed.
  */
-export function changedLines(diff: string, changes: readonly Pick<ChangedFile, "path" | "status">[]): ChangedFile[] {
+export function changedLines(diff: string, changes: readonly (Pick<ChangedFile, "path" | "status"> & { readonly from?: string })[]): ChangedFile[] {
   const bySection = sections(diff);
-  return changes.map(({ path, status }) =>
-    readFile(path, status, bySection.get(`diff --git a/${path} b/${path}`) ?? []));
+  return changes.map(({ path, status, from }) =>
+    readFile(path, status, from, bySection.get(`diff --git a/${from ?? path} b/${path}`)));
 }
