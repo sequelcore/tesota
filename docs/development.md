@@ -21,16 +21,21 @@ bun install --frozen-lockfile --ignore-scripts
 | Command | |
 | --- | --- |
 | `bun run check` | Every check: types, tests and lint |
-| `bun run formal:check` | Prove every LemmaScript rule in `src/verification/`; needs Dafny |
+| `bun src/cli.ts verify --base <base>` | Verify your change as CI does, proving the rules it touches; needs Dafny |
 | `bun run typecheck` | Types of `src`, `tests` and `scripts` |
 | `bun run test` | The tests, with Vitest |
 | `bun run lint` | Oxlint, rejecting warnings, without fixes |
 | `bun run build` | Build every target's binary into `dist` |
 
-Before finishing a change, run `bun run check`, `bun run formal:check` when
-a proved rule changed, and `git diff --check`. CI runs the checks on
-Ubuntu, Windows and macOS, and the whole `formal:check` once on Ubuntu;
-`CI gate` passes only when all of them do. `bun run check` never calls a
+Before finishing a change, run `bun run check`, `bun src/cli.ts verify
+--base <base>` when a proved rule changed, and `git diff --check`. CI runs
+the checks on Ubuntu, Windows and macOS. On a pull request it also runs
+`tesota verify`, built from the base commit so a change can't approve
+itself. When the proof toolchain may have changed (`package.json`,
+`bun.lock`, `mise.toml`, the LemmaScript patch or `LemmaScript-files.txt`),
+and on every push and release, it proves every rule with
+`./node_modules/.bin/lsc check --backend=dafny`, which stops at the first
+rule that fails. `CI gate` passes only when all of them do. `bun run check` never calls a
 model. Report checks, live observations and human acceptance separately.
 
 ## Layout
@@ -40,7 +45,7 @@ model. Report checks, live observations and human acceptance separately.
 | `src` | The `tesota` command (`cli.ts`), `verify.ts`, and `settle.ts`, which settles a diff into a receipt |
 | `src/verification` | Verification's proved rules and LemmaScript runner |
 | `tests` | The tests, with Vitest, in the lanes `tests/lanes.ts` names |
-| `scripts` | The binary build |
+| `scripts` | The binary build, and `stop-log.ts`, which summarizes the Stop hook's log |
 | `grammars` | The tree-sitter grammars coverage reads |
 
 `lemmascript` (with a [compiled-version patch](../patches/README.md)) and
@@ -98,15 +103,18 @@ versions are `0.1.0-alpha.<n>` prereleases. A fix that makes the receipt
 claim more than it observed, or crosses a security boundary, ships on its
 own.
 
-1. Set `<version>` in [package.json](../package.json), date its
-   section in [CHANGELOG.md](../CHANGELOG.md), and merge to `dev`.
-2. Tag that commit `v<version>` and push the tag.
-3. The workflow refuses a tag that doesn't match the version or reuses
+1. Set `<version>` in [package.json](../package.json) and
+   [plugin.json](../plugin/.claude-plugin/plugin.json), date its section in
+   [CHANGELOG.md](../CHANGELOG.md), and merge to `dev`.
+2. Open `release/main-<version>` from `dev`, merge `main` into it so its
+   tree is still `dev`'s, and merge it to `main` once CI passes.
+3. Tag that merge commit `v<version>` and push the tag.
+4. The workflow refuses a tag that doesn't match the version or reuses
    one. It builds and starts every target and runs `ci.yml` on the tag;
    only then does the publish job check the files against `SHA256SUMS`,
    attest each binary and publish them, as a prerelease when the version
    has a suffix.
-4. Check it: `gh attestation verify <binary> --repo sequelcore/tesota`, then
+5. Check it: `gh attestation verify <binary> --repo sequelcore/tesota`, then
    install with the script and run `tesota verify` through to a receipt.
 
 A published version is never reused.

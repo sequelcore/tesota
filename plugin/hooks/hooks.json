@@ -4,7 +4,7 @@
       { "hooks": [{ "type": "command", "command": "tesota hook claude-code session-start", "timeout": 30 }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "tesota hook claude-code stop", "timeout": 1800 }] }
+      { "hooks": [{ "type": "command", "command": "tesota hook claude-code stop", "timeout": 1800, "statusMessage": "Tesota is verifying the change, for up to 29 minutes" }] }
     ]
   }
 }

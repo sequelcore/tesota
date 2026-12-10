@@ -24,7 +24,7 @@ Decide(failing, cont, count) ==
 Init == /\ phase = "working" /\ fails = FALSE /\ blocks = 0 /\ continuing = FALSE
         /\ turns = 1 /\ decided = "none" /\ sent = 0
 
-\* The agent works and stops: the change may now pass or fail a check.
+\* The agent works and stops: the change may now pass, or fail a check it caused.
 Work == /\ phase = "working"
         /\ fails' \in BOOLEAN
         /\ phase' = "stopping"

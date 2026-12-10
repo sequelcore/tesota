@@ -1,6 +1,6 @@
 {
   "name": "tesota",
-  "version": "0.1.0-alpha.11",
+  "version": "0.1.0-alpha.12",
   "private": true,
   "description": "Verification for the coding agent you already use: a receipt for any diff.",
   "license": "Apache-2.0",
@@ -20,7 +20,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "lint": "oxlint --config .oxlintrc.json --deny-warnings src tests scripts",
-    "formal:check": "bun scripts/formal-check.ts",
     "check": "bun run typecheck && bun run test && bun run lint",
     "build": "bun scripts/build.ts dist"
   },

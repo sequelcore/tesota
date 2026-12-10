@@ -7,8 +7,8 @@ lsc check --backend=dafny src/verification/gate-rule.ts
 ```
 
 These are the rule files listed in
-[LemmaScript-files.txt](../../LemmaScript-files.txt), which `formal:check`
-proves, naming every rule that fails. Each contains pure TypeScript decisions
+[LemmaScript-files.txt](../../LemmaScript-files.txt), which `lsc check`
+proves when given no file, stopping at the first rule that fails. Each contains pure TypeScript decisions
 with LemmaScript contracts checked by Dafny. These proofs use
 [LemmaScript's model of TypeScript](checks.md#proofs),
 whose numeric and other semantics can differ from JavaScript at runtime.
@@ -17,7 +17,7 @@ it does not establish that callers supply the right facts or that the
 contracts express every requirement. See [Development](../development.md)
 for dependencies and proof regeneration.
 
-Run `bun run formal:check` to check the full list.
+Run `./node_modules/.bin/lsc check --backend=dafny` to check the full list.
 
 | File | What it decides | Re-prove |
 | --- | --- | --- |
@@ -32,6 +32,6 @@ Run `bun run formal:check` to check the full list.
 | [`src/verification/mutation-rule.ts`](../../src/verification/mutation-rule.ts) | Whether a mutation is rejected, survives or is proved equivalent | `lsc check --backend=dafny src/verification/mutation-rule.ts` |
 | [`src/verification/test-weakening-rule.ts`](../../src/verification/test-weakening-rule.ts) | Whether test edits remove checks, loosen assertions or only extend safe lists | `lsc check --backend=dafny src/verification/test-weakening-rule.ts` |
 | [`src/verification/verdict-rule.ts`](../../src/verification/verdict-rule.ts) | Path-specific source credit, mechanical receipt standing, the Statement's result and `tesota verify`'s exit code | `lsc check --backend=dafny src/verification/verdict-rule.ts` |
-| [`src/verification/stop-rule.ts`](../../src/verification/stop-rule.ts) | Whether an agent's hook lets it finish, sends it back after a failed check, or gives up after `cap` blocks in a row | `lsc check --backend=dafny src/verification/stop-rule.ts` |
+| [`src/verification/stop-rule.ts`](../../src/verification/stop-rule.ts) | Whether an agent's hook lets it finish, sends it back after a failed check the change caused, or gives up after `cap` blocks in a row; which failing commands count; when a stop reuses the last verification; when it keeps the session's base; and how a stop ended | `lsc check --backend=dafny src/verification/stop-rule.ts` |
 | [`src/verification/change-category-rule.ts`](../../src/verification/change-category-rule.ts) | Whether changed lines count as implementation, tests or other | `lsc check --backend=dafny src/verification/change-category-rule.ts` |
 | [`src/verification/model-rule.ts`](../../src/verification/model-rule.ts) | How design model runs, planted faults, reuse and staleness are classified | `lsc check --backend=dafny src/verification/model-rule.ts` |

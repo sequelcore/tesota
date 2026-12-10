@@ -20,6 +20,7 @@ export const lanes = {
     "receipt-message.test.ts",
     "receipt-summary.test.ts",
     "standing.test.ts",
+    "stop-log.test.ts",
     "test-report.test.ts",
     "typescript-source.test.ts",
     "verdict-rule.test.ts",

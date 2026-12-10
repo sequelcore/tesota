@@ -20,6 +20,11 @@ Direction, without dates. The plan lives in
   existing one fits, such as one that runs without Java or .NET, Sequel
   may maintain one in its own package, held to the same comparison against
   a reference as any verifier Tesota adopts.
+- **Any language.** Tesota defines what evidence is and how it binds to a
+  change; tests, coverage, mutation and proofs plug into that for each
+  language. How is being studied
+  ([#892](https://github.com/sequelcore/tesota/issues/892)); today proofs
+  and the finer test checks cover only JavaScript and TypeScript.
 - **Build for a consumer that exists today.** A capability that claims to
   improve results is measured against the simplest alternative first.
 
@@ -32,22 +37,17 @@ Direction, without dates. The plan lives in
 
 ## Focus areas
 
-- **Verification that can't be skipped:** a required CI check, and hooks
-  that keep Claude Code and Codex from finishing before `tesota verify`
-  passes, then other agents with a hook that can block finishing.
+- **Verification that can't be skipped in more agents:** hooks that keep
+  Codex, then other agents with a hook that can block finishing, from
+  finishing before `tesota verify` passes, as Claude Code's Stop hook and
+  the GitHub Action already do.
 - **An open receipt format:** the in-toto Statement with a published
   schema, and an action that checks it.
-- **Evidence per changed path:** which tests exercised each file, run by
-  its workspace's runner
-  ([#669](https://github.com/sequelcore/tesota/issues/669),
-  [#674](https://github.com/sequelcore/tesota/issues/674),
-  [#536](https://github.com/sequelcore/tesota/issues/536)).
 - **Findings that become checks:** a reviewer that proposes checks you
-  approve, not verdicts ([#397](https://github.com/sequelcore/tesota/issues/397),
-  [#429](https://github.com/sequelcore/tesota/issues/429)).
-- **Receipts you can share:** a page generated from its evidence, and each
-  path's owners ([#661](https://github.com/sequelcore/tesota/issues/661),
-  [#533](https://github.com/sequelcore/tesota/issues/533)).
+  approve, not verdicts
+  ([#397](https://github.com/sequelcore/tesota/issues/397)).
+- **Each changed path's owners in the receipt**
+  ([#533](https://github.com/sequelcore/tesota/issues/533)).
 - **Fewer prerequisites:** the verification toolchain offered on first use
   ([#688](https://github.com/sequelcore/tesota/issues/688)).
 - Open [bugs](https://github.com/sequelcore/tesota/issues?q=is%3Aissue+is%3Aopen+label%3Abug).

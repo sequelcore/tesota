@@ -2,11 +2,13 @@
 
 datatype StopDecision = allow | block | give_up
 
-function stopDecision(exit: int, continuing: bool, blocks: int, cap: int): StopDecision
+datatype StopOutcome = nothing_to_verify | reused | sent_back | gave_up | not_verified | interrupted | let_finish | findings | passed | could_not_verify
+
+function stopDecision(failed: bool, continuing: bool, blocks: int, cap: int): StopDecision
   requires (blocks >= 0)
   requires (cap >= 0)
 {
-  if (exit != 1) then
+  if !(failed) then
     StopDecision.allow
   else
     var sent := (if continuing then blocks else 0);
@@ -16,12 +18,32 @@ function stopDecision(exit: int, continuing: bool, blocks: int, cap: int): StopD
       StopDecision.give_up
 }
 
-lemma stopDecision_ensures(exit: int, continuing: bool, blocks: int, cap: int)
+lemma stopDecision_ensures(failed: bool, continuing: bool, blocks: int, cap: int)
   requires (blocks >= 0)
   requires (cap >= 0)
-  ensures (stopDecision(exit, continuing, blocks, cap).block? <==> ((exit == 1) && ((if continuing then blocks else 0) < cap)))
-  ensures (stopDecision(exit, continuing, blocks, cap).give_up? <==> ((exit == 1) && ((if continuing then blocks else 0) >= cap)))
-  ensures (stopDecision(exit, continuing, blocks, cap).allow? <==> (exit != 1))
+  ensures (stopDecision(failed, continuing, blocks, cap).block? <==> (failed && ((if continuing then blocks else 0) < cap)))
+  ensures (stopDecision(failed, continuing, blocks, cap).give_up? <==> (failed && ((if continuing then blocks else 0) >= cap)))
+  ensures (stopDecision(failed, continuing, blocks, cap).allow? <==> !(failed))
+{
+}
+
+function failureSendsBack(introduced: bool, failsOnBase: bool): bool
+{
+  (introduced || !(failsOnBase))
+}
+
+lemma failureSendsBack_ensures(introduced: bool, failsOnBase: bool)
+  ensures (failureSendsBack(introduced, failsOnBase) <==> (introduced || !(failsOnBase)))
+{
+}
+
+function reusesVerification(sameChange: bool, lastExit: int, lastFailed: bool): bool
+{
+  (sameChange && (((lastExit == 0) || (lastExit == 4)) || ((lastExit == 1) && !(lastFailed))))
+}
+
+lemma reusesVerification_ensures(sameChange: bool, lastExit: int, lastFailed: bool)
+  ensures (reusesVerification(sameChange, lastExit, lastFailed) <==> (sameChange && (((lastExit == 0) || (lastExit == 4)) || ((lastExit == 1) && !(lastFailed)))))
 {
 }
 
@@ -38,5 +60,61 @@ lemma stopBlocks_ensures(decision: StopDecision, continuing: bool, blocks: int)
   requires (blocks >= 0)
   ensures (decision.block? ==> (stopBlocks(decision, continuing, blocks) == ((if continuing then blocks else 0) + 1)))
   ensures ((!decision.block?) ==> (stopBlocks(decision, continuing, blocks) == 0))
+{
+}
+
+function keepsSessionBase(sameRef: bool, inHistory: bool): bool
+{
+  (sameRef && inHistory)
+}
+
+lemma keepsSessionBase_ensures(sameRef: bool, inHistory: bool)
+  ensures (keepsSessionBase(sameRef, inHistory) <==> (sameRef && inHistory))
+{
+}
+
+function stopOutcome(reused: bool, decision: StopDecision, limited: bool, interrupted: bool, exit: int, nothingDiffers: bool): StopOutcome
+{
+  if reused then
+    StopOutcome.reused
+  else
+    if decision.block? then
+      StopOutcome.sent_back
+    else
+      if decision.give_up? then
+        StopOutcome.gave_up
+      else
+        if limited then
+          StopOutcome.not_verified
+        else
+          if interrupted then
+            StopOutcome.interrupted
+          else
+            if (exit == 1) then
+              StopOutcome.let_finish
+            else
+              if (exit == 4) then
+                StopOutcome.findings
+              else
+                if (exit == 0) then
+                  StopOutcome.passed
+                else
+                  if nothingDiffers then
+                    StopOutcome.nothing_to_verify
+                  else
+                    StopOutcome.could_not_verify
+}
+
+lemma stopOutcome_ensures(reused: bool, decision: StopDecision, limited: bool, interrupted: bool, exit: int, nothingDiffers: bool)
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).reused? <==> reused)
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).sent_back? <==> (!(reused) && decision.block?))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).gave_up? <==> (!(reused) && decision.give_up?))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).not_verified? <==> ((!(reused) && decision.allow?) && limited))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).interrupted? <==> (((!(reused) && decision.allow?) && !(limited)) && interrupted))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).let_finish? <==> ((((!(reused) && decision.allow?) && !(limited)) && !(interrupted)) && (exit == 1)))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).findings? <==> ((((!(reused) && decision.allow?) && !(limited)) && !(interrupted)) && (exit == 4)))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).passed? <==> ((((!(reused) && decision.allow?) && !(limited)) && !(interrupted)) && (exit == 0)))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).nothing_to_verify? <==> (((((((!(reused) && decision.allow?) && !(limited)) && !(interrupted)) && (exit != 0)) && (exit != 1)) && (exit != 4)) && nothingDiffers))
+  ensures (stopOutcome(reused, decision, limited, interrupted, exit, nothingDiffers).could_not_verify? <==> (((((((!(reused) && decision.allow?) && !(limited)) && !(interrupted)) && (exit != 0)) && (exit != 1)) && (exit != 4)) && !(nothingDiffers)))
 {
 }
