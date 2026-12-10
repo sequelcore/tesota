@@ -123,7 +123,7 @@ function normalized(text: string, root: string): string {
     .replace(/\d+MB heap and \d+MB offheap memory \[pid: \d+\]/gu, "<memory> [pid: <pid>]")
     .replace(/\(file:[^)]*\)/gu, "(file:<fixture>)")
     .replace(/tesota-tlc-\w+(?:\\\\|\/)tlc-\d+/gu, "<tlc folder>")
-    .replace(/val = [\d.E+-]+/gu, "val = <probability>")
+    .replace(/\(optimistic\):\s+val = [\d.E+-]+/gu, "(optimistic): val = <probability>")
     .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/gu, "<time>")
     .replace(/Finished in \d+(?:min )?\d*s/gu, "Finished in <duration>");
 }
