@@ -5,10 +5,12 @@ Each release of Tesota, newest first. The format follows
 the first stable release are prereleases. Numbers in parentheses are pull
 requests and issues in [sequelcore/tesota](https://github.com/sequelcore/tesota).
 
-## [0.1.0-alpha.12] - 2026-12-09
+## [0.1.0-alpha.13] - 2026-12-09
 
 The Claude Code Stop hook sends the agent back only for failures its
 change caused, stops verifying after 29 minutes, and logs each stop.
+0.1.0-alpha.12 was tagged but never published; this release carries its
+changes.
 
 ### Added
 
@@ -62,6 +64,8 @@ change caused, stops verifying after 29 minutes, and logs each stop.
 - Model checking leaves no TLC trace files in the checkout (#896, #901).
 - A stopped run ends even when a process it started and lost track of
   still holds its output, waiting at most 2 s for that output (#901).
+- Tesota's checks install mise on Windows runners that no longer ship
+  `unzip`, which had stopped the 0.1.0-alpha.12 release (#906).
 
 ## [0.1.0-alpha.11] - 2026-12-05
 
@@ -558,7 +562,7 @@ The first published prerelease.
   (#492).
 - One folder's snapshots are taken one at a time across processes (#477).
 
-[0.1.0-alpha.12]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.12
+[0.1.0-alpha.13]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.13
 [0.1.0-alpha.11]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.11
 [0.1.0-alpha.10]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/sequelcore/tesota/releases/tag/v0.1.0-alpha.9
