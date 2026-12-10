@@ -21,7 +21,7 @@ verdict comes from a test, a proof or a model checker.
 
 Each module imports only from the modules below it in this table, and a
 check may import another check. Each proved rule lives in the module that
-uses it.
+uses it. `bun run lint` fails on an import that goes up.
 
 ```mermaid
 flowchart LR

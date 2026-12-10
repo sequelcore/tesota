@@ -9,7 +9,7 @@ worked on.
 - `src/` holds the `tesota` command (`src/cli.ts`) and the modules of the
   verification it runs; `src/verify/settle.ts` settles a diff into a
   receipt. [Architecture](docs/concepts/architecture.md#parts) lists the
-  modules and the direction of their imports.
+  modules and the direction of their imports, which `bun run lint` enforces.
 - Tesota builds no sandbox, contains no verifier, and has no surface
   beyond the terminal. A verifier Sequel maintains lives in its own
   package and is adopted as [docs/development.md](docs/development.md#adding-a-verifier) says.
