@@ -1,10 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { changedContracts, contractStrength, contracts, unselectedContracts } from "../src/proof-guarantees.js";
-import { Operations } from "../src/operations.js";
+import { changedContracts, contractStrength, contracts, unselectedContracts } from "../src/checks/proofs/proof-guarantees.js";
+import { Operations } from "../src/lib/operations.js";
 
 /** Every mutant fails its proof: what mutation finds is under test in the proof-mutation tests. */
-vi.mock("../src/verification/lemmascript-verifier.js", async (original) => ({
-  ...await original<typeof import("../src/verification/lemmascript-verifier.js")>(),
+vi.mock("../src/checks/proofs/lemmascript-verifier.js", async (original) => ({
+  ...await original<typeof import("../src/checks/proofs/lemmascript-verifier.js")>(),
   proveSource: () => Promise.resolve("failed"),
 }));
 

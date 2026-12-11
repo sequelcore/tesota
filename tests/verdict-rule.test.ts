@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { checkEnd, decisions, methodStanding, runStanding, statementResult, verdictTone, verifyExit } from "../src/verification/verdict-rule.js";
+import { checkEnd, decisions, methodStanding, runStanding, statementResult, verdictTone, verifyExit } from "../src/receipt/verdict-rule.js";
 
 it("counts only the findings that decide", () => {
   expect(decisions([])).toBe(0);

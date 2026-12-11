@@ -2,8 +2,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
-import { changeLines, numstatRecords } from "../src/change-lines.js";
-import { atCommit } from "../src/test-rung.js";
+import { changeLines, numstatRecords } from "../src/change/change-lines.js";
+import { atCommit } from "../src/checks/suites/test-rung.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 const git = (root: string, ...args: string[]): string => {

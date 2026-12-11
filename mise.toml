@@ -1,5 +1,5 @@
 # Tools this repository's checks need beyond Node and Bun, which package.json pins.
 
 [tools]
-# LemmaScript proves the rules in src/verification/ with Dafny 4.
+# LemmaScript proves the rules LemmaScript-files.txt lists with Dafny 4.
 "github:dafny-lang/dafny" = "4.11.0"

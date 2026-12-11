@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { setTimeout as realTimeout } from "node:timers/promises";
 import { expect, it, vi } from "vitest";
-import { owningProjects, suggestChecks } from "../src/projects.js";
-import { exerciseTests, exerciseSourcePaths, runCommands, runShell } from "../src/test-rung.js";
-import { noOperations } from "../src/operations.js";
+import { owningProjects, suggestChecks } from "../src/checks/suites/projects.js";
+import { exerciseTests, exerciseSourcePaths, runCommands, runShell } from "../src/checks/suites/test-rung.js";
+import { noOperations } from "../src/lib/operations.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 

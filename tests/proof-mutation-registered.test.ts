@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { contracts } from "../src/proof-guarantees.js";
-import { renderReceipt } from "../src/receipt.js";
-import { proveSource } from "../src/verification/lemmascript-verifier.js";
+import { contracts } from "../src/checks/proofs/proof-guarantees.js";
+import { renderReceipt } from "../src/receipt/receipt.js";
+import { proveSource } from "../src/checks/proofs/lemmascript-verifier.js";
 import { mutateOnly, registeredWeak, strong } from "./proof-mutation-fixtures.js";
 import { emptyReceipt } from "./receipts.js";
 

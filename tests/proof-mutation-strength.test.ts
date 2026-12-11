@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { renderReceipt } from "../src/receipt.js";
-import { proveSource } from "../src/verification/lemmascript-verifier.js";
+import { renderReceipt } from "../src/receipt/receipt.js";
+import { proveSource } from "../src/checks/proofs/lemmascript-verifier.js";
 import { moneyStrong, moneyWeak, mutateOnly, strong, weak } from "./proof-mutation-fixtures.js";
 import { emptyReceipt } from "./receipts.js";
 

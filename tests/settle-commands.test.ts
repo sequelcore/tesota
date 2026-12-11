@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { renderReceipt } from "../src/receipt.js";
+import { renderReceipt } from "../src/receipt/receipt.js";
 import { changeOverFailingBase, commit, expectStaleReceipt, facts, folder, head, junit, newTestOverFailingBase, priceTest, repository, settle, testedProject,
   useSettleHarness, write } from "./settle-harness.js";
 
-vi.mock("../src/verification/lemmascript-verifier.js", async (original) =>
+vi.mock("../src/checks/proofs/lemmascript-verifier.js", async (original) =>
   (await import("./settle-harness.js")).lemmaScriptMock(original));
-vi.mock("../src/model-check.js", async (original) =>
+vi.mock("../src/checks/models/model-check.js", async (original) =>
   (await import("./settle-harness.js")).modelCheckMock(original));
 
 useSettleHarness();

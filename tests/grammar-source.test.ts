@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { expect, it } from "vitest";
-import { grammarCommentLines, hasGrammar } from "../src/grammar-source.js";
+import { grammarCommentLines, hasGrammar } from "../src/change/grammar-source.js";
 
 it("finds the lines that hold only comments as each grammar reads its file, never one inside a string", async () => {
   const python = ["#!/usr/bin/env python3", "# a note", "x = 1  # trailing", "s = \"\"\"", "# inside a string", "\"\"\"",

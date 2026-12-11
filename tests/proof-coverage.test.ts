@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
-import type { DiffLine } from "../src/diff-lines.js";
-import { uncoveredLines } from "../src/proof-coverage.js";
-import type { Weakening } from "../src/verification-changes.js";
+import type { DiffLine } from "../src/change/diff-lines.js";
+import { uncoveredLines } from "../src/checks/proofs/proof-coverage.js";
+import type { Weakening } from "../src/checks/weakening/weakening.js";
 
 const source = [
   "//@ ensures \\result >= 0",

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { commandFinding, type ModelResult, modelFinding, proofFinding, type Receipt, receiptDetailLines, receiptFindings, receiptStanding, receiptSummary,
-  receiptTone, renderReceipt } from "../src/receipt.js";
-import type { Evidence } from "../src/evidence.js";
-import { modelOutcome } from "../src/verification/model-rule.js";
+  receiptTone, renderReceipt } from "../src/receipt/receipt.js";
+import type { Evidence } from "../src/evidence/evidence.js";
+import { modelOutcome } from "../src/checks/models/model-rule.js";
 import { emptyReceipt } from "./receipts.js";
 
 // What "verified" means on every surface: evidence that passed, every changed path covered, no gap, nothing to decide.

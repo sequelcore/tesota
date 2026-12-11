@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { versionOf } from "../src/version.js";
+import { versionOf } from "../src/verify/version.js";
 import { hangingFilter } from "./hanging-git.js";
 import { removeFolder } from "./temporary-folder.js";
 

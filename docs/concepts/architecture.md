@@ -8,12 +8,20 @@ verdict comes from a test, a proof or a model checker.
 
 ## Parts
 
-| Part | Source | Responsibility |
+| Module | Source | Responsibility |
 | --- | --- | --- |
-| Command | `src/cli.ts`, `src/verify.ts` | Options, exit codes, and the receipt as Markdown or an in-toto Statement |
-| Settlement | `src/settle.ts` | Reads the change and runs every check in order into one receipt |
-| Checks | `src/` | Proofs, project checks and exercise, contract strength, design models, weakening flags and coverage |
-| Proved rules | `src/verification/` | The pure decisions verification relies on, proved with Dafny |
+| Command | `src/cli.ts` | The `tesota` command: `verify`, `hook`, the version and help |
+| Hooks | `src/hooks/` | The Claude Code hook that runs `tesota verify` when the agent stops |
+| Verify | `src/verify/` | `tesota verify`'s options and exit codes, and settlement, which runs every check in order into one receipt |
+| Receipt | `src/receipt/` | The receipt's records and standing, as Markdown or an in-toto Statement |
+| Checks | `src/checks/` | `suites`: project checks and exercise; `proofs`: LemmaScript, contract strength and coverage; `models`: TLC; `weakening`: weakening flags |
+| Change | `src/change/` | What changed: the diff, its lines, its files and their language |
+| Evidence | `src/evidence/` | The record each verifier run leaves, and how a proof ended |
+| Library | `src/lib/` | Processes, JSON, operations and whether Tesota runs as a binary |
+
+Each module imports only from the modules below it in this table, and a
+check may import another check. Each proved rule lives in the module that
+uses it. `bun run lint` fails on an import that goes up.
 
 ```mermaid
 flowchart LR

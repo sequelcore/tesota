@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { equivalentMutant, mutantFinding } from "../src/verification/mutation-rule.js";
+import { equivalentMutant, mutantFinding } from "../src/checks/proofs/mutation-rule.js";
 
 it("counts a mutant that proves as surviving, one that fails as rejected, and any other end as undecided", () => {
   expect(mutantFinding("passed")).toBe("survived");

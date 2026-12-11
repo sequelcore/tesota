@@ -1,7 +1,7 @@
 ﻿import { expect, it } from "vitest";
-import { receiptFindings, receiptStanding, renderReceipt, type Receipt } from "../src/receipt.js";
+import { receiptFindings, receiptStanding, renderReceipt, type Receipt } from "../src/receipt/receipt.js";
 import { emptyReceipt } from "./receipts.js";
-import { receiptMarkdown, receiptStatement } from "../src/pull-request-receipt.js";
+import { receiptMarkdown, receiptStatement } from "../src/receipt/pull-request-receipt.js";
 
 const subject = { commit: "abc", owner: "octocat", stale: [], changedAfter: [], uncommitted: [] };
 

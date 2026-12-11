@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { verifyCommand } from "../src/verify.js";
+import { verifyCommand } from "../src/verify/verify.js";
 import { commit, git, priceTest, repository, testedProject, useSettleHarness, write } from "./settle-harness.js";
 import { temporaryFolder } from "./temporary-folder.js";
 

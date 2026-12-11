@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { commentOnlyLines } from "../src/typescript-source.js";
+import { commentOnlyLines } from "../src/change/typescript-source.js";
 
 it("finds the lines that hold only comments as the parser reads them, never a //@ line or one inside a string", () => {
   const source = ["/* a block", "   plain middle line", "*/", "/** Doc. */", "export const s = `", "// inside a template", "`;",

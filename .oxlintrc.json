@@ -5,5 +5,56 @@
       "max": 20,
       "variant": "classic"
     }]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/lib/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)(evidence|change|checks|receipt|verify|hooks)/|(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/lib imports no other module of src (docs/concepts/architecture.md#parts)."
+      }] }] }
+    },
+    {
+      "files": ["src/evidence/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)(change|checks|receipt|verify|hooks)/|(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/evidence imports only src/lib (docs/concepts/architecture.md#parts)."
+      }] }] }
+    },
+    {
+      "files": ["src/change/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)(checks|receipt|verify|hooks)/|(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/change imports only src/evidence and src/lib (docs/concepts/architecture.md#parts)."
+      }] }] }
+    },
+    {
+      "files": ["src/checks/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)(receipt|verify|hooks)/|(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/checks imports only other checks, src/change, src/evidence and src/lib (docs/concepts/architecture.md#parts)."
+      }] }] }
+    },
+    {
+      "files": ["src/receipt/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)(verify|hooks)/|(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/receipt imports nothing from src/verify, src/hooks or the command (docs/concepts/architecture.md#parts)."
+      }] }] }
+    },
+    {
+      "files": ["src/verify/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)hooks/|(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/verify imports nothing from src/hooks or the command (docs/concepts/architecture.md#parts)."
+      }] }] }
+    },
+    {
+      "files": ["src/hooks/**"],
+      "rules": { "no-restricted-imports": ["error", { "patterns": [{
+        "regex": "(^|/)cli\\.[cm]?[jt]s$",
+        "message": "src/hooks imports nothing from the command (docs/concepts/architecture.md#parts)."
+      }] }] }
+    }
+  ]
 }

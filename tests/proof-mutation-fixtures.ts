@@ -1,5 +1,5 @@
-import { type Contract, contracts } from "../src/proof-guarantees.js";
-import { mutateContract } from "../src/proof-mutation.js";
+import { type Contract, contracts } from "../src/checks/proofs/proof-guarantees.js";
+import { mutateContract } from "../src/checks/proofs/proof-mutation.js";
 
 /** The sources and helpers the proof-mutation tests share. */
 export const body: string = "export function clamp(value: number, low: number, high: number): number {\n  if (value < low) return low;\n" +

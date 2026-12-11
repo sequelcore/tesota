@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ts as TypeScript } from "ts-morph";
 import { expect, it } from "vitest";
-import { isScriptPath, typescript } from "../src/typescript-source.js";
+import { isScriptPath, typescript } from "../src/change/typescript-source.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 

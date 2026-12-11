@@ -2,9 +2,9 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { contentHash } from "../src/evidence.js";
-import { annotations, proofSources, proveFile, unreadSpecifications } from "../src/verification/lemmascript-verifier.js";
-import { sourceInfo } from "../src/verification/lemmascript-verifier.js";
+import { contentHash } from "../src/evidence/evidence.js";
+import { annotations, proofSources, proveFile, unreadSpecifications } from "../src/checks/proofs/lemmascript-verifier.js";
+import { sourceInfo } from "../src/checks/proofs/lemmascript-verifier.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 const dafny = spawnSync("dafny", ["--version"], { encoding: "utf8" }).status === 0;

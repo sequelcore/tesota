@@ -1,8 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { below, builtIn, checkScript, holds, owner, pinnedIn } from "../src/verification/project-rule.js";
-import { findProjects, inFolder, owningProjects, packageTest, suggestChecks } from "../src/projects.js";
+import { below, builtIn, checkScript, holds, owner, pinnedIn } from "../src/checks/suites/project-rule.js";
+import { findProjects, inFolder, owningProjects, packageTest, suggestChecks } from "../src/checks/suites/projects.js";
 import { temporaryFolder } from "./temporary-folder.js";
 
 /**

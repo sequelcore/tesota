@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
-import { equivalenceSource } from "../src/proof-mutation.js";
-import { proveSource } from "../src/verification/lemmascript-verifier.js";
-import type { ProofOutcome } from "../src/verification/proof-outcome-rule.js";
+import { equivalenceSource } from "../src/checks/proofs/proof-mutation.js";
+import { proveSource } from "../src/checks/proofs/lemmascript-verifier.js";
+import type { ProofOutcome } from "../src/evidence/proof-outcome-rule.js";
 import { arrowRequires, commentedRequires, expressionRequires, mutateOnly, only, recursive, weak } from "./proof-mutation-fixtures.js";
 
 const dafny = spawnSync("dafny", ["--version"], { encoding: "utf8" }).status === 0;

@@ -1,6 +1,6 @@
 (* tesota-model
-   covers: src/verification/stop-rule.ts stopDecision stopBlocks
-   covers: src/hook.ts hookCommand
+   covers: src/hooks/stop-rule.ts stopDecision stopBlocks
+   covers: src/hooks/hook.ts hookCommand
    invariant: BlocksBounded, FinishesOnlyWhenAllowed
    atomic: each stop, with its verification and the state it saves; each stretch of the agent's work between stops
    omits: verification that could not run; the agent's own tool calls; Claude Code's cap of 8, which a tool call resets
