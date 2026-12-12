@@ -1,6 +1,7 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { hookCommand, logGitLimitMs, verificationLimitMs } from "../src/hooks/hook.js";
@@ -35,26 +36,6 @@ function project(tested = true): string {
 
 function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
-}
-
-/**
- * `pid` and the running processes above it that this test started, nearest first, up to this test's own process.
- * Only Windows needs them: elsewhere a stop ends the check's whole process group.
- */
-function lineage(pid: number): number[] {
-  if (process.platform !== "win32") return [pid];
-  const since = performance.timeOrigin;
-  const table = execFileSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { " +
-    "\"$($_.ProcessId) $($_.ParentProcessId) $(([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds())\" }"], { encoding: "utf8" });
-  const processes = new Map(table.trim().split(/\r?\n/u).map((line) => {
-    const [id = 0, parent = 0, created = 0] = line.trim().split(" ").map(Number);
-    return [id, { parent, created }] as const;
-  }));
-  const chain: number[] = [];
-  // A process's parent id can name a later, unrelated process once the parent has ended: only one started after this test's worker counts.
-  for (let id = pid, entry = processes.get(id); entry !== undefined && id !== process.pid && entry.created >= since && !chain.includes(id);
-    id = entry.parent, entry = processes.get(id)) chain.push(id);
-  return chain;
 }
 
 /** The receipt's path as the hook prints it: Git gives the repository's long path, where a temporary folder can be a short 8.3 one. */
@@ -141,22 +122,20 @@ it("lets the agent finish when a check fails on the base too, tells the user, an
 it("stops verifying at its time limit, lets the agent finish unverified, and verifies again at the next stop", async () => {
   const pid = join(folder(), "pid").replaceAll("\\", "/");
   const root = repository({ "math.ts": math("a + b"), "package.json": JSON.stringify({ name: "math", private: true,
-    scripts: { test: `node -e "require('node:fs').writeFileSync('${pid}', process.pid + ' ' + process.ppid); setTimeout(function(){}, 600000)"` } }) });
+    scripts: { test: `node -e "require('node:fs').writeFileSync('${pid}', String(process.pid)); setTimeout(function(){}, 600000)"` } }) });
   git(root, "config", "user.email", "dev@example.com");
   await hook(root, { session_id: "s-1", cwd: root }, "session-start");
   write(root, { "math.ts": math("b + a") });
   const limit = 10_000;
   const receipt = receiptPath(root);
-  const left: number[] = [];
   const stop = async (): Promise<{ decision?: string; systemMessage?: string }> => {
-    let out = "";
     const begun = performance.now();
-    const code = await hookCommand(["claude-code", "stop"], root, { out: (text) => { out += text; }, error: () => undefined },
-      async () => JSON.stringify(session(root)), undefined, limit);
-    expect(code).toBe(0);
+    const { stdout: out } = await promisify(execFile)("bun", ["tests/cancellation.ts", "stop", root, JSON.stringify(session(root)), String(limit)]);
     // The check was still running at the limit; the stop then settles within its own bounds: the inventory's limit and a margin.
     expect(existsSync(pid)).toBe(true);
-    left.push(...lineage(Number(readFileSync(pid, "utf8").split(" ")[0])));
+    const worker = Number(readFileSync(pid, "utf8"));
+    expect(worker).toBeGreaterThan(0);
+    expect(alive(worker)).toBe(false);
     rmSync(pid);
     expect(performance.now() - begun).toBeLessThan(limit + STOP_INVENTORY_TIME_LIMIT_MS + 15_000);
     return JSON.parse(out) as { decision?: string; systemMessage?: string };
@@ -173,11 +152,13 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
     expect(statSync(receipt).mtimeMs).not.toBe(written);
     expect(outcomes(root)).toEqual(["not_verified", "not_verified"]);
   } finally {
-    // Under Node, which has no Windows job, a stop reaches only the process tree whose parents Git's bash kept:
-    // the check, the shell npm started it in, npm and the bash that ran npm outlive it, working in the folder.
-    if (existsSync(pid)) left.push(...lineage(Number(readFileSync(pid, "utf8").split(" ")[0])));
-    for (const id of left) { try { process.kill(id, "SIGKILL"); } catch { /* gone */ } }
-    for (const end = Date.now() + 10_000; left.some(alive) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
+    // A failed stop must not leave the fixture running for ten minutes.
+    if (existsSync(pid)) {
+      const worker = Number(readFileSync(pid, "utf8"));
+      if (worker > 0 && alive(worker)) {
+        try { process.kill(worker, "SIGKILL"); } catch { /* already gone */ }
+      }
+    }
   }
 }, 120_000);
 
