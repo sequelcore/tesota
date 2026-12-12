@@ -203,6 +203,11 @@ export async function runProcess(executable: string, args: readonly string[], cw
       let grace: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([closed, new Promise<void>((resolve) => { grace = setTimeout(resolve, closeGraceMs); })]);
       clearTimeout(grace);
+      // An escaped descendant can keep the runtime alive through either pipe after the grace period.
+      if (stopped) {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }
       if (jobs !== undefined && job !== undefined) jobs.CloseHandle(job);
     });
   const run = Effect.acquireUseRelease(start, ({ child }) => {
