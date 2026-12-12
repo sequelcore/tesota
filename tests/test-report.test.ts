@@ -208,6 +208,20 @@ function checkout(files: Record<string, string>): string {
 const report = (cases: Record<string, "passed" | "failed">): string => `<testsuite name="s">${Object.entries(cases)
   .map(([name, status]) => `<testcase name="${name}">${status === "failed" ? "<failure/>" : ""}</testcase>`).join("")}</testsuite>`;
 
+it("credits only reports without stray character data outside the root", () => {
+  const xml = report({ a: "passed" });
+  const root = checkout({
+    "valid.xml": "\uFEFF<?xml version=\"1.0\"?>\r\n<!-- before -->" + xml + "\t<?done?>\n",
+    "prefix.xml": "log" + xml,
+    "suffix.xml": xml + "log",
+    "cdata.xml": xml + "<![CDATA[log]]>",
+    "space.xml": xml + "\u00a0",
+  });
+  const invalid = ["prefix.xml", "suffix.xml", "cdata.xml", "space.xml"];
+  expect(readTestResults(root, invalid)).toBeUndefined();
+  expect(readTestResults(root, [...invalid, "valid.xml"])?.read).toEqual(new Set(["valid.xml"]));
+});
+
 it("merges a check's reports, and records where each test came from and which reports were read", () => {
   const root = checkout({ "r/unit.xml": report({ a: "failed" }), "r/workspace.xml": report({ b: "passed", a: "passed" }),
     "r/broken.xml": "<testsuite" });
