@@ -28,6 +28,18 @@ export function removalCounts(blank: boolean, comment: boolean, widenedImport: b
  */
 export type CheckChange = "same" | "stricter" | "weaker" | "ranked_weaker" | "other";
 
+/** At the same numeric bound, excluding equality tightens either direction of comparison. */
+//@ ensures \result === "stricter" <==> ((before === "toBeGreaterThanOrEqual" && after === "toBeGreaterThan") || (before === "toBeLessThanOrEqual" && after === "toBeLessThan"))
+//@ ensures \result === "weaker" <==> ((before === "toBeGreaterThan" && after === "toBeGreaterThanOrEqual") || (before === "toBeLessThan" && after === "toBeLessThanOrEqual"))
+//@ ensures \result === "stricter" || \result === "weaker" || \result === "other"
+export function boundaryChange(before: string, after: string): CheckChange {
+  if ((before === "toBeGreaterThanOrEqual" && after === "toBeGreaterThan") ||
+      (before === "toBeLessThanOrEqual" && after === "toBeLessThan")) return "stricter";
+  if ((before === "toBeGreaterThan" && after === "toBeGreaterThanOrEqual") ||
+      (before === "toBeLessThan" && after === "toBeLessThanOrEqual")) return "weaker";
+  return "other";
+}
+
 /** What a change did to an assertion on the same subject (`assertionChange`). */
 type AssertionChange = "kept" | "tightened" | "loosened" | "dropped_not" | "changed";
 

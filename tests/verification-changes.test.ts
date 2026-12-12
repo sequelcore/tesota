@@ -287,6 +287,24 @@ it("names a test the edit deletes while the file stays (#646)", async () => {
     .toEqual([{ path: "tests/add.test.ts", kind: "edited_test", tests: [{ test: "adds negatives", edits: [{ kind: "deleted_test" }] }] }]);
 });
 
+it("distinguishes including a numeric boundary from excluding it, including under not", async () => {
+  const compare = (before: string, after: string): FileChange =>
+    testHunk("math.test.ts", ' it("bounds", () => {', `-  expect(x).${before};`, `+  expect(x).${after};`, " });");
+  for (const [inclusive, strict] of [
+    ["toBeGreaterThanOrEqual(3)", "toBeGreaterThan(3)"],
+    ["toBeLessThanOrEqual(-1.5)", "toBeLessThan(-1.5)"],
+  ] as const) {
+    expect(await weakenedEvidence([compare(inclusive, strict), compare(`not.${strict}`, `not.${inclusive}`)])).toEqual([]);
+    for (const change of [compare(strict, inclusive), compare(`not.${inclusive}`, `not.${strict}`)]) {
+      expect(await weakenedEvidence([change])).toMatchObject([{ tests: [{ edits: [{ kind: "loosened_assertion" }] }] }]);
+    }
+  }
+  for (const after of ["toBeGreaterThan(2)", "toBeLessThan(3)", "toBeGreaterThan(3, extra)"]) {
+    expect(await weakenedEvidence([compare("toBeGreaterThanOrEqual(3)", after)])).toHaveLength(1);
+  }
+  expect(await weakenedEvidence([compare("toBeGreaterThanOrEqual(limit)", "toBeGreaterThan(limit)")])).toHaveLength(1);
+});
+
 it("does not flag a test edit that makes a check stricter or only adds arguments (#646, #586)", async () => {
   const stricter = (before: string, after: string): FileChange =>
     testHunk("tests/add.test.ts", " it(\"adds\", () => {", `-  ${before}`, `+  ${after}`, " });");
