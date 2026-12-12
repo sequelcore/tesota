@@ -469,7 +469,7 @@ it("credits a changed test from the runner's report when a composite check fails
   expect(exercise).toMatchObject({ path: "math.test.ts", provenance: "changed", sensitivity: "fails_then_passes" });
 }, 60_000);
 
-it.each(["bun test", "vitest run"])("credits %s tests in an empty project and runs the change only once per project", async (runner) => {
+it.each(["bun test", "vitest run", "bun node_modules/vitest/vitest.mjs run"])("credits %s tests in an empty project and runs the change only once per project", async (runner) => {
   const { root } = noTests();
   symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"), "junction");
   writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module", scripts: { test: runner } }));

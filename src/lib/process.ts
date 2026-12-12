@@ -38,8 +38,8 @@ function processExecutable(executable: string, cwd: string = process.cwd(), env:
  * (`spawn EINVAL`), so an npm shim, which only runs `node` on a script beside it, is replaced by `node` on that script.
  * Anything else, or a shim whose script is missing, or no `node`, is started as found.
  */
-export function launchCommand(resolved: string, args: readonly string[], platform: NodeJS.Platform = process.platform,
-  node: string | undefined = processExecutable("node")): { readonly executable: string; readonly args: readonly string[] } {
+export function launchCommand(resolved: string, args: readonly string[], platform: NodeJS.Platform,
+  node: string | undefined): { readonly executable: string; readonly args: readonly string[] } {
   if (platform !== "win32" || node === undefined || !/\.cmd$/iu.test(resolved)) return { executable: resolved, args };
   let shim: string;
   try { shim = readFileSync(resolved, "utf8"); } catch { return { executable: resolved, args }; }
@@ -54,11 +54,9 @@ const streamLimit = 64 * 1024;
 const closeGraceMs = 2_000;
 
 /**
- * Stop a process and every process it started: `taskkill /T` on Windows, the
- * process group elsewhere. Resolves once `taskkill` has finished, or once
- * no process of the group is left, so a stopped run reports only after its
- * processes are gone. A killed process can still run for a moment after
- * the signal, and the child's streams can close before it ends.
+ * Without a Windows job, wait for `taskkill /T` to finish. It can be denied
+ * or miss descendants whose parents exited. Elsewhere wait for the process
+ * group to disappear, bounded by the close grace period.
  */
 function stopTree(pid: number): Promise<void> {
   if (process.platform === "win32") {
@@ -97,7 +95,7 @@ interface Kernel32Jobs {
 /** A failed call's handle: null, or zero as a number or a bigint, as Bun gives a pointer. */
 const isNull = (handle: unknown): boolean => handle === null || handle === 0 || handle === 0n;
 
-// Named apart so that Node, which has no `bun:ffi` and runs the root tests, never resolves it.
+// Named apart so that Node, which has no `bun:ffi`, never resolves it.
 const bunFfi = "bun:ffi";
 let kernel32: Promise<Kernel32Jobs | undefined> | undefined;
 
@@ -157,8 +155,8 @@ const closed = (child: ChildProcess): Effect.Effect<number | null, Error> => Eff
 /**
  * Run `executable` with `args` from `cwd`, without a shell between, keeping
  * the end of what it prints and passing all of it to `onOutput` as it comes.
- * A run past `timeoutMs`, when there is one, or one `signal` stops, ends
- * with every process it started, and reports only after they have stopped.
+ * A timeout or cancellation requests termination of the job or process
+ * tree and bounds the wait for inherited streams to close.
  * Tesota starts and stops every process it runs for a verifier here. The run is an Effect: the process is a resource whose
  * release stops its tree whatever ended the run, so a stop and the time limit
  * are interruptions, not flags to check.
@@ -189,7 +187,7 @@ export async function runProcess(executable: string, args: readonly string[], cw
       child.stdin.on("error", () => undefined);
       child.stdin.end(options.input);
     }
-    // Put in its job before it can start anything, so all it starts is in the job too.
+    // Descendants started after assignment inherit the job. Spawn and assignment are not atomic.
     return { child, job: jobs === undefined || child.pid === undefined ? undefined : jobFor(jobs, child.pid) };
   });
   // A run a stop or the time limit ended has its processes stopped before it reports: on Windows its whole job, however
