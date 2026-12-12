@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { hookCommand, logGitLimitMs, verificationLimitMs } from "../src/hooks/hook.js";
@@ -127,11 +129,8 @@ it("stops verifying at its time limit, lets the agent finish unverified, and ver
   const limit = 10_000;
   const receipt = receiptPath(root);
   const stop = async (): Promise<{ decision?: string; systemMessage?: string }> => {
-    let out = "";
     const begun = performance.now();
-    const code = await hookCommand(["claude-code", "stop"], root, { out: (text) => { out += text; }, error: () => undefined },
-      async () => JSON.stringify(session(root)), undefined, limit);
-    expect(code).toBe(0);
+    const { stdout: out } = await promisify(execFile)("bun", ["tests/cancellation.ts", "stop", root, JSON.stringify(session(root)), String(limit)]);
     // The check was still running at the limit; the stop then settles within its own bounds: the inventory's limit and a margin.
     expect(existsSync(pid)).toBe(true);
     const worker = Number(readFileSync(pid, "utf8"));

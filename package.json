@@ -18,7 +18,7 @@
   "trustedDependencies": [],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "bun node_modules/vitest/vitest.mjs run",
+    "test": "vitest run",
     "lint": "oxlint --config .oxlintrc.json --deny-warnings src tests scripts",
     "check": "bun run typecheck && bun run test && bun run lint",
     "build": "bun scripts/build.ts dist"

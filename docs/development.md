@@ -27,11 +27,6 @@ bun install --frozen-lockfile --ignore-scripts
 | `bun run lint` | Oxlint, rejecting warnings, without fixes |
 | `bun run build` | Build every target's binary into `dist` |
 
-Use `bun run test` to run Vitest under Bun, the runtime that stops checks
-with Windows Job Objects. Running Vitest under Node uses the `taskkill`
-fallback, which can miss a descendant after its parent exits. The script
-starts Vitest directly so commands that invoke `node` still use Node.
-
 Before finishing a change, run `bun run check`, `bun src/cli.ts verify
 --base <base>` when a proved rule changed, and `git diff --check`. CI runs
 the checks on Ubuntu, Windows and macOS. On a pull request it also runs

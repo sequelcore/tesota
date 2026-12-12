@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { launchCommand, runProcess } from "../src/lib/process.js";
 import { temporaryFolder } from "./temporary-folder.js";
@@ -29,7 +31,7 @@ it("stops the processes a cancelled process started, as a verifier's Dafny", asy
   const pid = Number(readFileSync(join(root, "pid"), "utf8"));
   controller.abort();
   expect((await running).ended).toBe("cancelled");
-  // The Windows job must stop the child before the run reports.
+  // Under Node the Windows fallback waits for taskkill to finish.
   if (process.platform === "win32") expect(alive(pid)).toBe(false);
   else expect(await until(() => !alive(pid), 1_000)).toBe(true);
 });
@@ -41,19 +43,18 @@ it("ends a cancelled run although a process that escaped the stop still holds it
   writeFileSync(join(root, "between.js"), "require('child_process').spawn(process.execPath, ['escaped.js'], { stdio: 'inherit', detached: true }).unref();\n");
   writeFileSync(join(root, "run.js"), "require('child_process').spawn(process.execPath, ['between.js'], { stdio: 'inherit' })" +
     ".once('exit', () => require('fs').writeFileSync('ready', '')); setInterval(() => {}, 1000);\n");
-  const controller = new AbortController();
-  const running = runProcess(process.execPath, ["run.js"], root, controller.signal, 60_000);
+  const running = promisify(execFile)("bun", ["tests/cancellation.ts", "cancel", root]);
   expect(await until(() => existsSync(join(root, "pid")) && readFileSync(join(root, "pid"), "utf8") !== "")).toBe(true);
   const pid = Number(readFileSync(join(root, "pid"), "utf8"));
   try {
     expect(await until(() => existsSync(join(root, "ready")))).toBe(true);
-    controller.abort();
+    running.child.stdin?.end("cancel");
     const ended = await Promise.race([running, new Promise<"still running">((resolve) => { setTimeout(() => { resolve("still running"); }, 15_000); })]);
-    expect(ended === "still running" ? ended : ended.ended).toBe("cancelled");
+    expect(ended === "still running" ? ended : ended.stdout).toBe("cancelled");
     // On Windows the descendant stays in the job even after its parent exits.
     if (process.platform === "win32") expect(alive(pid)).toBe(false);
   } finally {
-    controller.abort();
+    if (running.child.stdin?.writable) running.child.stdin.end("cancel");
     // The escaped process works in the folder until it has ended, which can be after the kill returns.
     try { process.kill(pid, "SIGKILL"); } catch { /* gone */ }
     await until(() => !alive(pid));

@@ -481,7 +481,7 @@ function testProbe(project: string, folder: string, files?: readonly string[]): 
 function runnerProbe(script: string, command: string, folder: string, files?: readonly string[]): Probe | undefined {
   // A whole check must keep its selection and reporting semantics; don't override a custom reporter or a watch/bail mode.
   if (files === undefined && /--(?:reporter|outputFile|json|watch|bail|onlyFailures|changed|update)/u.test(script)) return undefined;
-  const match = /^(bun test|(?:vitest|bun node_modules\/vitest\/vitest\.mjs)(?: run)?|jest)(?:\s+[\w./=-]+)*$/u.exec(script.trim());
+  const match = /^(bun test|vitest(?: run)?|jest)(?:\s+[\w./=-]+)*$/u.exec(script.trim());
   if (match === null) return undefined;
   const runner = match[1];
   const name = `.tesota-${files === undefined ? "check" : "exercise"}-${randomUUID()}.${runner === "jest" ? "json" : "xml"}`;
