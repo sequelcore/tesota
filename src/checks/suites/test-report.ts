@@ -148,6 +148,21 @@ function closed(reading: Reading, name: string): boolean {
 
 const tagPattern = /<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/uy;
 
+/** Find the next tag, or -1 at the end. Malformed markup invalidates the report. */
+function nextTag(xml: string, position: number, outsideRoot: boolean): number | undefined {
+  for (;;) {
+    const start = xml.indexOf("<", position);
+    // Outside the document element only XML whitespace may separate markup.
+    if (outsideRoot && /[^ \t\r\n]/u.test(xml.slice(position, start < 0 ? xml.length : start))) return undefined;
+    if (start < 0) return -1;
+    if (outsideRoot && xml.startsWith("<![CDATA[", start)) return undefined;
+    const skip = skipped(xml, start);
+    if (skip === undefined) return start;
+    if (skip === -1) return undefined;
+    position = skip;
+  }
+}
+
 /**
  * The tests of one JUnit XML report: a test is failed when it has a
  * `failure` or `error`, skipped when it has `skipped`, and passed otherwise.
@@ -157,14 +172,12 @@ const tagPattern = /<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'
  */
 export function parseJUnitReport(xml: string, assertions: Map<string, boolean> = new Map()): Map<string, ReportedStatus> | undefined {
   const reading: Reading = { tests: new Map(), assertions, open: [], suites: [], testcase: undefined, declared: undefined, count: 0 };
-  let position = 0;
+  let position = xml.startsWith("\uFEFF") ? 1 : 0;
   let root = false;
   for (;;) {
-    const start = xml.indexOf("<", position);
+    const start = nextTag(xml, position, reading.open.length === 0);
+    if (start === undefined) return undefined;
     if (start < 0) break;
-    const skip = skipped(xml, start);
-    if (skip === -1) return undefined;
-    if (skip !== undefined) { position = skip; continue; }
     tagPattern.lastIndex = start;
     const match = tagPattern.exec(xml);
     if (match === null) return undefined;
