@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import type { ts as TypeScript } from "ts-morph";
 import type { RemovedLine } from "../../change/diff-lines.js";
 import { typescript } from "../../change/typescript-source.js";
-import { assertionChange, type CheckChange } from "./test-weakening-rule.js";
+import { assertionChange, boundaryChange, type CheckChange } from "./test-weakening-rule.js";
 
 /**
  * What a test edit did to one test that may weaken it, read from the
@@ -242,6 +242,10 @@ function impliesPresence(exact: Assertion, presence: Assertion): boolean {
 function checkChange(before: Assertion, after: Assertion): CheckChange {
   if (others(before) !== others(after)) return "other";
   if (before.matcher === after.matcher) return argumentChange(before.matcher, before.args, after.args);
+  if (before.args.length === 1 && after.args.length === 1 && before.args[0] === after.args[0] && numeric(before.args[0]) !== undefined) {
+    const boundary = boundaryChange(before.matcher, after.matcher);
+    if (boundary !== "other") return boundary;
+  }
   const [was, now] = [exactness.indexOf(before.matcher), exactness.indexOf(after.matcher)];
   if (was !== -1 && now !== -1 && before.args.join("\0") === after.args.join("\0")) return now > was ? "stricter" : "weaker";
   if (impliesPresence(after, before)) return "stricter";

@@ -20,6 +20,24 @@ lemma removalCounts_ensures(blank: bool, comment: bool, widenedImport: bool, ext
 {
 }
 
+function boundaryChange(before: string, after: string): CheckChange
+{
+  if (((before == "toBeGreaterThanOrEqual") && (after == "toBeGreaterThan")) || ((before == "toBeLessThanOrEqual") && (after == "toBeLessThan"))) then
+    CheckChange.stricter
+  else
+    if (((before == "toBeGreaterThan") && (after == "toBeGreaterThanOrEqual")) || ((before == "toBeLessThan") && (after == "toBeLessThanOrEqual"))) then
+      CheckChange.weaker
+    else
+      CheckChange.other
+}
+
+lemma boundaryChange_ensures(before: string, after: string)
+  ensures (boundaryChange(before, after).stricter? <==> (((before == "toBeGreaterThanOrEqual") && (after == "toBeGreaterThan")) || ((before == "toBeLessThanOrEqual") && (after == "toBeLessThan"))))
+  ensures (boundaryChange(before, after).weaker? <==> (((before == "toBeGreaterThan") && (after == "toBeGreaterThanOrEqual")) || ((before == "toBeLessThan") && (after == "toBeLessThanOrEqual"))))
+  ensures ((boundaryChange(before, after).stricter? || boundaryChange(before, after).weaker?) || boundaryChange(before, after).other?)
+{
+}
+
 function assertionChange(beforeNot: bool, afterNot: bool, check: CheckChange): AssertionChange
 {
   if (beforeNot && !(afterNot)) then
