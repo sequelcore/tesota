@@ -7,7 +7,7 @@
       "dependencies": {
         "effect": "4.0.5",
         "lemmascript": "0.6.18",
-        "tla-ts": "0.0.11",
+        "tla-ts": "0.0.22",
         "ts-morph": "25.0.1",
         "web-tree-sitter": "0.27.0",
       },
@@ -24,7 +24,6 @@
   "trustedDependencies": [],
   "patchedDependencies": {
     "lemmascript@0.6.18": "patches/lemmascript@0.6.18.patch",
-    "tla-ts@0.0.11": "patches/tla-ts@0.0.11.patch",
   },
   "packages": {
     "@anthropic-ai/bedrock-sdk": ["@anthropic-ai/bedrock-sdk@0.12.6", "", { "dependencies": { "@anthropic-ai/sdk": ">=0.36 <1", "@aws-crypto/sha256-js": "^4.0.0", "@aws-sdk/client-bedrock-runtime": "^3.797.0", "@aws-sdk/credential-providers": "^3.796.0", "@smithy/eventstream-serde-node": "^2.0.10", "@smithy/fetch-http-handler": "^2.2.1", "@smithy/protocol-http": "^3.0.6", "@smithy/signature-v4": "^3.1.1", "@smithy/smithy-client": "^2.1.9", "@smithy/types": "^2.3.4", "@smithy/util-base64": "^2.0.0" } }, "sha512-g9tmm6zXf3+2P5Se+c2zi7jmZ6+t+qtfu8NhoNYxetPxn6ez1aeNQ+YfqzSMm/ZWye8hy3hcDhbRhWaHC2Wbwg=="],
@@ -513,7 +512,7 @@
 
     "tinyglobby": ["tinyglobby@0.2.17", "", { "dependencies": { "fdir": "^6.5.0", "picomatch": "^4.0.4" } }, "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g=="],
 
-    "tla-ts": ["tla-ts@0.0.11", "", { "dependencies": { "@typescript/typescript6": "6.0.2" }, "bin": { "tla": "dist/cli.js" } }, "sha512-drgw9tH7+HlKuBXl9ktaOWHs59b9irKxqi6lL2a5tp8LsrqU+l1h1t+yuOBPpzhS5de5g5W/JtI7a2BLLnefRA=="],
+    "tla-ts": ["tla-ts@0.0.22", "", { "dependencies": { "@typescript/typescript6": "6.0.2" }, "bin": { "tla": "dist/cli.js" } }, "sha512-vQI5Rq1NevTZawb0SjLhdz3yWZxNWJpfVMTsxQWOlOrHgZXw0xZ8ojoxOPc7qtJDZUVbjtunZCVp+VNibn01eA=="],
 
     "to-regex-range": ["to-regex-range@5.0.1", "", { "dependencies": { "is-number": "^7.0.0" } }, "sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ=="],
 
